@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>リターンエース</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="打つ前の癖を見破り、時速200キロのサーブを打ち返せ。指1本のテニスゲーム。">
+<meta name="theme-color" content="#1c3347">
+<link rel="canonical" href="https://techgymjp.github.io/returnace/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="リターンエース">
+<meta property="og:title" content="リターンエース｜Read the Serve">
+<meta property="og:description" content="打つ前の癖を見破り、時速200キロのサーブを打ち返せ。Spot the server's habit and return a 200 km/h serve.">
+<meta property="og:url" content="https://techgymjp.github.io/returnace/">
+<meta property="og:image" content="https://techgymjp.github.io/returnace/ogp.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="トスを上げるテニス選手と、リターンエースの題名">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="リターンエース｜Read the Serve">
+<meta name="twitter:description" content="打つ前の癖を見破り、時速200キロのサーブを打ち返せ。">
+<meta name="twitter:image" content="https://techgymjp.github.io/returnace/ogp.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="vendor/three.module.min.js">
+<link rel="modulepreload" href="vendor/three.core.min.js">
+<link rel="modulepreload" href="js/i18n.js">
+<link rel="modulepreload" href="js/scene.js">
+<link rel="modulepreload" href="js/server.js">
+</head>
+<body data-screen="title">
+<div id="stage"><canvas id="c"></canvas></div>
+
+<main id="title">
+  <h1 data-t="title">リターンエース</h1>
+  <div class="foot">
+    <button id="start" class="main" data-t="load" disabled>準備中</button>
+    <div class="row">
+      <button id="howto" class="sub" data-t="how_">遊び方</button>
+      <select id="lang" class="sub" aria-label="Language"></select>
+      <button id="mute" class="sub icon" data-a="sound" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="w" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/><path class="x" d="M16 9l6 6M22 9l-6 6"/></svg></button>
+    </div>
+  </div>
+</main>
+
+<main id="how" class="sheet" hidden>
+  <h2 data-t="how_"></h2>
+  <ol id="steps"></ol>
+  <p class="pc" data-t="pc"></p>
+  <button id="back" class="main" data-t="back"></button>
+</main>
+
+<div id="play" hidden>
+  <div id="hud"><span id="no" dir="ltr"></span><span id="kmh" dir="ltr"></span><span class="a" role="img" data-a="ace"><i></i><b id="aces">0</b></span></div>
+  <div id="say" aria-live="polite"><strong id="say1"></strong><span id="say2"></span></div>
+  <div id="hint" aria-live="polite"></div>
+  <button id="quit" data-a="quit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div>
+
+<main id="result" class="sheet" hidden>
+  <h2 data-t="ace"></h2>
+  <div class="sum">
+    <div>
+      <p class="big" dir="ltr"><span id="rN"></span><small id="rT"></small></p>
+      <p id="rS"></p>
+      <p id="rF"><span data-t="fast"></span><b id="rK" dir="ltr"></b></p>
+    </div>
+    <svg id="court" viewBox="0 0 120 236" aria-hidden="true">
+      <rect width="120" height="236" rx="6" fill="#e0935c"/><rect x="10.6" y="11" width="98.8" height="214" fill="#1f7276"/>
+      <g fill="none" stroke="#fff8ea" stroke-width="1"><rect x="10.6" y="11" width="98.8" height="214"/><path d="M23 11V225M97 11V225M23 60.4H97M23 175.6H97M60 60.4V175.6"/><path d="M4 118H116" stroke-width="2.4"/></g>
+      <g id="paths" fill="#e9ff3d" stroke="#e9ff3d" stroke-width="1.8" stroke-linecap="round"></g>
+    </svg>
+  </div>
+  <button id="share" class="main" data-t="share"></button>
+  <div id="panel" hidden>
+    <a id="sX" class="sub" target="_blank" rel="noopener">X</a><a id="sL" class="sub" target="_blank" rel="noopener">LINE</a><a id="sW" class="sub" target="_blank" rel="noopener">WhatsApp</a><button id="copy" class="sub"></button>
+  </div>
+  <div class="row"><button id="again" class="sub" data-t="again"></button><button id="home" class="sub" data-t="home"></button></div>
+</main>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

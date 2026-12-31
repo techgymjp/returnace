@@ -1,0 +1,49 @@
+// 調整する数値は、すべてここにまとめる。長さはメートル、時間は秒。
+export const CFG = {
+  url: 'https://techgymjp.github.io/returnace/',
+  hashtag: '#techgym',
+
+  // 1回の遊び。200キロを3本受けたところで終わる
+  serves: 27,
+  speedStart: 120, speedStep: 10, speedEvery: 3, speedMax: 200,
+  maxSameSide: 3,          // 同じコースが続いてよい本数
+  resultTime: 2.0,         // 結果を見せてから次の1本まで
+
+  // 相手の動き（打つ瞬間を0とする）
+  bounces: 2, bounceTime: 0.42,
+  tossTime: 1.0,           // トスが手を離れてから打つまで
+  tossShift: 0.45,         // 癖：外へ打つ時だけ、外側に上がる。打つ位置でのずれ。頂点では約0.26（頭1つ分）
+  tellRate: 1.0,           // 癖が出る割合（10本中10本）
+
+  // 離す（打つ瞬間からのずれ）
+  holdMin: 0.25,           // 打つ瞬間より、これ以上前から押していれば「構えた」
+  releaseEarly: -0.12, releaseLate: 0.20,
+  delayNoHold: 0.25, delayEarly: 0.12, delayLate: 0.12, // 動き出しの遅れ
+  slowmo: 0.8,             // 離す時が合った時の、球の見え方
+
+  // はじく
+  flickOpen: -0.08,        // 受付の始まり。終わりは球が届く時
+  flickPx: 22, flickDx: 14,// はじいたと見なす距離
+  flickFinish: 0.09,       // 強さを測り終えるまで
+  flickFast: 1.5,          // 最強と見なす速さ（px/ミリ秒）
+  moveTime: 0.34,          // はじいてから、打てる所へ着くまで
+  floatGrace: 0.10,        // 間に合わなくても、当たって浮く幅
+  readTime: 0.36,          // これより早ければ「読んでいた」。相手は一歩も動けない
+  okTime: 0.50,            // これより遅いと浮く
+  powerMin: 0.2, powerAce: 0.35, powerKey: 0.8,
+
+  hintAfter: 10,           // 抜かれた本数。一言だけ出す
+  spotRun: 3,              // 続けて読めたら「見破った」とする本数
+
+  // 球
+  drag: 0.0196, gravity: 9.81, topspin: 0.0035,
+  bounceH: 0.72, bounceV: 0.78, ballR: 0.034,
+
+  // 位置（ネットがz=0、手前がプラス）
+  serverX: 0.5, serverZ: -11.95, contactY: 2.78, contactZ: -11.55,
+  hitZ: 12.4, eyeX: -2.9, eyeZ: 14, eyeY: 1.62, crouchY: 1.38,
+  wide: { x: -3.55, z: 5.5 }, middle: { x: -0.4, z: 5.8 },
+
+  // 軽さ
+  dprTouch: 1.5, dprMouse: 2, slowFrame: 0.022,
+};
