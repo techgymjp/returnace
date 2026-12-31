@@ -41,9 +41,11 @@ export const CFG = {
 
   // 位置（ネットがz=0、手前がプラス）
   serverX: 0.5, serverZ: -11.95, contactY: 2.78, contactZ: -11.55,
-  hitZ: 12.4, eyeX: -2.9, eyeZ: 14, eyeY: 1.62, crouchY: 1.38,
+  hitZ: 12.4, eyeX: -2.9, playerZ: 12.95, reach: 0.92,   // reach: 体の中心から球を打つ所まで
+  camZ: 18.0, camY: 2.15, camSide: -0.5,                  // 返す人の後ろのカメラ
+  fovWait: 29, fovHold: 15.5, fovHit: 50,
   wide: { x: -3.55, z: 5.5 }, middle: { x: -0.4, z: 5.8 },
 
   // 軽さ
-  dprTouch: 1.5, dprMouse: 2, slowFrame: 0.022,
+  dprTouch: 1.5, dprMouse: 2, slowFrame: 0.022, shadowSize: 1024,
 };

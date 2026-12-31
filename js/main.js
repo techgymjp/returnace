@@ -3,7 +3,8 @@ import { CFG } from './config.js';
 import { serve, at, lob, lobAt } from './physics.js';
 import { speedOf, drawSide, stance, judge, spottedAt } from './rules.js';
 import { build } from './scene.js';
-import { Server, START, bounceTimes, racketMesh } from './server.js';
+import { Server, Player, START, bounceTimes } from './moves.js';
+import { fetchModel } from './actor.js';
 import { loadAudio, wake, sleep, play, hush, setMuted } from './audio.js';
 import { LANGS, RTL, T, pickLang } from './i18n.js';
 
@@ -27,9 +28,14 @@ setLang(pickLang([new URLSearchParams(location.search).get('lang'), store.get('l
 $('lang').onchange = e => { setLang(e.target.value); store.set('lang', lang); };
 
 /* ---------- 舞台 ---------- */
-const stage = $('stage'), view = build($('c')), { cam, ball, trail, ballShadow, bodyShadow } = view;
-const srv = new Server(); view.scene.add(srv.root); view.scene.add(cam);
-const mine = racketMesh(0xfff8ea, 0x1c3347); mine.scale.setScalar(1.25); cam.add(mine);
+const stage = $('stage');
+const parts = {}, progress = k => (got, total) => { parts[k] = total ? got / total : 0; $('start').textContent = `${tr.load} ${Math.round((parts.a + parts.b) * 48)}%`; };
+parts.a = parts.b = 0;
+const [view, mA, mB] = await Promise.all([build($('c')), fetchModel('assets/server.bin', progress('a')), fetchModel('assets/player.bin', progress('b'))]).catch(e => { // 通信が切れたら、押して読み直せるようにする
+  const b = $('start'); b.textContent = '↻'; b.disabled = false; b.onclick = () => location.reload(); throw e;
+});
+const { cam, ball, trail, ballShadow, bodyShadow, myShadow } = view;
+const srv = new Server(mA), me = new Player(mB); view.scene.add(srv.root, me.root);
 const touch = matchMedia('(pointer: coarse)').matches;
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), aim = new THREE.Vector3();
 
@@ -59,8 +65,8 @@ function beginServe(side, kmh) {
   const target = side < 0 ? CFG.wide : CFG.middle;
   const tx = side < 0 && Math.random() < CFG.tellRate ? -CFG.tossShift : 0;
   const path = serve(kmh, { x: CFG.serverX + tx, y: CFG.contactY, z: CFG.contactZ }, target);
-  s = { side, kmh, tx, path, t: START - Math.random() * 0.35, hitWall: performance.now() + 9e5, scale: 1, down: null, up: null, flick: null, result: null, rt: 0, bounced: 0, hit: false, floor: false, lunge: 0, from: CFG.eyeX };
-  srv.reset(); trail.visible = false; ball.visible = true;
+  s = { side, kmh, tx, path, t: START - Math.random() * 0.35, hitWall: performance.now() + 9e5, scale: 1, down: null, up: null, flick: null, result: null, rt: 0, bounced: 0, hit: false, floor: false, lunge: 0, fromX: CFG.eyeX, reachX: 0, contact: null };
+  srv.reset(); me.reset(); trail.visible = false; ball.visible = true;
   $('no').textContent = `${g.n + 1}/${CFG.serves}`; $('kmh').textContent = ''; $('say').className = ''; $('hint').className = '';
   hush(.5, .5);
 }
@@ -108,8 +114,9 @@ function flick(side, flat, power, ms) {
   if (!playing() || rel(ms) < CFG.flickOpen) return false;
   if (s.flick && (s.flick.second || s.flick.side === side)) return false;
   release(ms);
-  s.flick = { side, flat, power, wall: Math.max(0, rel(ms)), sim: Math.max(0, s.t), second: !!s.flick };
-  s.from = cam.position.x; s.lunge = 0; play('step', .5);
+  // コマ落ちした端末では、画面で見えていた時間の方で判定する
+  s.flick = { side, flat, power, wall: Math.max(0, Math.min(rel(ms), s.t / CFG.slowmo + .017)), sim: Math.max(0, s.t), second: !!s.flick };
+  s.fromX = me.root.position.x; s.lunge = 0; s.reachX = landX(side); s.contact = side === s.side ? at(s.path, s.path.arrive, new THREE.Vector3()) : new THREE.Vector3(landX(side), 1.0, CFG.hitZ); play('step', .5);
   return true;
 }
 stage.addEventListener('pointerdown', e => {
@@ -127,8 +134,8 @@ stage.addEventListener('pointermove', e => {
   ptr.x = e.clientX; ptr.y = e.clientY; ptr.time = ms;
   const dx = ptr.x - ptr.ax, dy = ptr.y - ptr.ay, d = Math.hypot(dx, dy);
   const power = Math.min(1, ptr.peak / CFG.flickFast), flat = Math.abs(dx) / (d || 1);
-  if (!ptr.used) { if (d >= CFG.flickPx && Math.abs(dx) >= CFG.flickDx && flick(Math.sign(dx), flat, power, ms)) { ptr.used = true; ptr.live = true; } }
-  else if (ptr.live && s.flick && rel(ms) - s.flick.wall < CFG.flickFinish) { s.flick.power = Math.max(s.flick.power, power); s.flick.flat = flat; }
+  if (!ptr.used) { if (d >= CFG.flickPx && Math.abs(dx) >= CFG.flickDx && flick(Math.sign(dx), flat, power, ms)) { ptr.used = true; ptr.live = true; ptr.at = ms; } }
+  else if (ptr.live && s.flick && ms - ptr.at < CFG.flickFinish * 1000) { s.flick.power = Math.max(s.flick.power, power); s.flick.flat = flat; }
 });
 const lift = e => { if (e.pointerId === ptr.id) { ptr.id = null; release(e.timeStamp); } };
 stage.addEventListener('pointerup', lift); stage.addEventListener('pointercancel', lift);
@@ -144,7 +151,8 @@ addEventListener('keyup', e => { if (e.code === 'Space') release(e.timeStamp); }
 
 /* ---------- 毎コマ ---------- */
 const mix = (a, b, k) => a + (b - a) * k, smooth = u => (u = Math.max(0, Math.min(1, u)), u * u * (3 - 2 * u));
-let fov = 30, eyeY = CFG.eyeY;
+let fov = 30;
+const eye = new THREE.Vector3(CFG.eyeX + CFG.camSide, CFG.camY, CFG.camZ);
 
 function drawBall(prevX, prevY, prevZ, fast) {
   ballShadow.position.set(ball.position.x, .012, ball.position.z);
@@ -155,14 +163,14 @@ function drawBall(prevX, prevY, prevZ, fast) {
   }
 }
 
-function tickTitle() {
-  const b0 = bounceTimes[0] - CFG.bounceTime / 2, span = CFG.bounces * CFG.bounceTime;
-  const t = b0 + (clock % span);
-  srv.update(t, 0, ball.position, clock); srv.ball(t, 0, ball.position);
-  drawBall(0, 0, 0, false); mine.visible = false;
-  cam.position.set(1.7, 1.3, -6.7); aim.set(CFG.serverX, .82, CFG.serverZ); cam.lookAt(aim);
-  if (cam.fov !== 36) { cam.fov = 36; cam.updateProjectionMatrix(); }
-  bodyShadow.position.set(srv.root.position.x, .008, srv.root.position.z + .05);
+function tickTitle(dt) {
+  const b0 = bounceTimes[0] - CFG.bounceTime / 2, span = CFG.bounces * CFG.bounceTime, t = b0 + (clock % span);
+  me.root.visible = myShadow.visible = false;
+  srv.update(t, 0, v2.copy(ball.position).lerp(cam.position, .55), clock, dt); srv.ball(t, 0, ball.position); drawBall(0, 0, 0, false);
+  const tall = innerHeight > innerWidth;
+  cam.position.set(CFG.serverX - 1.3, 1.25, CFG.serverZ + (tall ? 4.9 : 4.6)); aim.set(CFG.serverX, tall ? .80 : .95, CFG.serverZ); cam.lookAt(aim);
+  if (cam.fov !== 35) { cam.fov = 35; cam.updateProjectionMatrix(); }
+  bodyShadow.position.set(srv.root.position.x, .012, srv.root.position.z + .05); view.shade(srv.root.position.x, srv.root.position.z);
 }
 
 function tickPlay(dt, now) {
@@ -208,35 +216,25 @@ function tickPlay(dt, now) {
     const r = srv.root.position, dx = s.runX - r.x, dz = s.runZ - r.z, left = Math.max(.05, s.meet - (t - s.path.arrive)), k = Math.min(1, dt / left);
     r.x += dx * k; r.z += dz * k; srv.run = Math.max(-1, Math.min(1, dx * 1.2));
   } else srv.run *= .85;
-  srv.update(t, s.tx, ball.position, clock);
-  bodyShadow.position.set(srv.root.position.x, .008, srv.root.position.z + .15);
+  srv.update(t, s.tx, ball.position, clock, dt);
+  bodyShadow.position.set(srv.root.position.x, .012, srv.root.position.z + .15);
+  if (s.flick) s.lunge += dt * s.scale;
+  me.root.visible = myShadow.visible = true; me.update(s, clock, dt * s.scale, ball.position); myShadow.position.set(me.root.position.x, .012, me.root.position.z - .12);
 
-  // 返す人の目
+  // カメラ。長押しの間は肩越しに相手へ寄り、打たれたら引いて2人とも映す
   const holding = s.down !== null && s.up === null && !s.hit;
   let want, rate = 7;
-  if (t < 0) want = holding ? 15 : 26; else if (!s.result) { want = mix(15, 58, smooth(t / s.path.arrive)); rate = 14; } else { want = s.back ? 34 : 40; rate = 5; }
+  if (t < 0) want = holding ? CFG.fovHold : CFG.fovWait; else if (!s.result) { want = mix(CFG.fovHold, CFG.fovHit, smooth(t / s.path.arrive * 1.15)); rate = 14; } else { want = s.back ? 38 : 42; rate = 4; }
   fov += (want - fov) * Math.min(1, dt * rate);
-  eyeY += ((s.down !== null && !s.result ? CFG.crouchY : CFG.eyeY) - eyeY) * Math.min(1, dt * 9);
-  if (s.flick) {
-    s.lunge += dt * s.scale;
-    cam.position.x = mix(s.from, landX(s.flick.side) - s.flick.side * .3, smooth(s.lunge / (CFG.moveTime + .1)));
-  } else cam.position.x += (CFG.eyeX - cam.position.x) * Math.min(1, dt * 6);
-  cam.position.y = eyeY; cam.position.z = CFG.eyeZ;
-  // ふだんは相手を見る。球が近づいたら球も追う
-  aim.set(CFG.serverX, 1.75, CFG.serverZ);
-  if (t > 0 && !s.result) aim.lerp(v2.set(cam.position.x + (s.flick ? s.flick.side * .1 : 0), .95, 9), smooth(t / s.path.arrive) * .92);
-  if (s.back && !s.again) aim.lerp(ball.position, .35);
-  look.lerp(aim, s.t < 0 || s.result ? Math.min(1, dt * 7) : 1);
+  const cx = CFG.eyeX + CFG.camSide + (me.root.position.x - CFG.eyeX) * .8; eye.x += (cx - eye.x) * Math.min(1, dt * 10); cam.position.copy(eye);
+  aim.set(CFG.serverX, mix(.95, .35, smooth((27 - fov) / 10)), CFG.serverZ);
+  if (t > 0 && !s.result) aim.lerp(v2.set(eye.x + (s.flick ? 0 : .3), 1.0, 9), smooth(t / s.path.arrive) * .9);
+  if (s.result) aim.y = 1.2;
+  if (s.back && !s.again) aim.lerp(ball.position, .3);
+  look.lerp(aim, t < 0 || s.result ? Math.min(1, dt * 6) : 1);
   cam.lookAt(look);
   if (Math.abs(cam.fov - fov) > .01) { cam.fov = fov; cam.updateProjectionMatrix(); }
-
-  // 自分のラケット
-  mine.visible = t > 0 && t < s.path.arrive + .7;
-  if (mine.visible) {
-    const side = s.flick ? s.flick.side : 1, u = s.flick ? (t - s.path.arrive + .14) / .34 : -.2, k = smooth(u), show = smooth(t / .25);
-    mine.position.set(mix(0, -side * .75, k), mix(-1, -.6 + k * .3, show), -1.3 + Math.sin(k * Math.PI) * -.15);
-    mine.rotation.set(-.25, side * mix(.9, -.7, k), -side * mix(1.9, .2, k));
-  }
+  if (t < .02 && t > -CFG.tossTime - .5) view.shade(srv.root.position.x, srv.root.position.z); else view.shade(me.root.position.x, me.root.position.z);
 
   if (s.result && (s.rt += dt) >= CFG.resultTime) { g.n++; nextServe(); }
 }
@@ -249,8 +247,8 @@ function frame(now) {
   if (screen === 'title' && touch && raw < .03) return;   // 題名の画面は軽く
   last = now;
   if (paused || screen === 'result' || screen === 'how') return;
-  const dt = Math.min(.05, Math.max(0, raw)); clock += dt;
-  if (screen === 'title') tickTitle(); else { tickPlay(dt, now); view.pace(raw); }
+  const dt = Math.min(.1, Math.max(0, raw)); clock += dt;
+  if (screen === 'title') tickTitle(dt); else { tickPlay(dt, now); view.pace(raw); }
   if (screen === 'title' || screen === 'play') view.render();
 }
 
@@ -306,13 +304,11 @@ document.addEventListener('visibilitychange', () => {
 });
 
 /* ---------- 準備。終わるまで始められない ---------- */
-setTimeout(() => {
-  try { loadAudio(); } catch (e) { console.warn('音を用意できない端末です', e); }
-  drawMute();
-  trail.visible = mine.visible = true; view.r.compile(view.scene, cam); tickTitle(); mine.visible = trail.visible = true; view.render();
-  $('start').disabled = false; $('start').dataset.t = 'start'; $('start').textContent = tr.start;
-  show('title'); requestAnimationFrame(frame);
-}, 30);
+try { loadAudio(); } catch (e) { console.warn('音を用意できない端末です', e); }
+drawMute();
+trail.visible = true; tickTitle(0); me.root.visible = true; view.r.compile(view.scene, cam); view.render(); trail.visible = false;
+$('start').disabled = false; $('start').dataset.t = 'start'; $('start').textContent = tr.start;
+show('title'); requestAnimationFrame(frame);
 
 // 自動の確認用
-if (new URLSearchParams(location.search).has('debug')) window.__ra = { get s() { return s; }, get g() { return g; }, get fov() { return cam.fov; }, view, finish: () => finish(), CFG };
+if (new URLSearchParams(location.search).has('debug')) window.__ra = { get s() { return s; }, get g() { return g; }, get fov() { return cam.fov; }, view, srv, me, finish: () => finish(), CFG };

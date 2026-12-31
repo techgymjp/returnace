@@ -11,7 +11,9 @@
 | `js/config.js` | **調整する数値はすべてここ**（離す時の合う幅、はじく受付の長さ、速さ、癖の大きさ） |
 | `js/rules.js` | コースのくじ、離し方と返球の判定 |
 | `js/physics.js` | 球の道すじ（空気の抵抗と1回の弾み） |
-| `js/server.js` `js/scene.js` | 相手の体と動き、コートと客席 |
+| `js/actor.js` `js/moves.js` | 人体の骨格と、2人の動き |
+| `js/scene.js` | コート、客席、光と影 |
+| `assets/` `tools/*.py` | 3Dモデルと画像、その作り方（出どころは `assets/README.md`） |
 | `js/audio.js` | 音。起動時にすべて作り終える |
 | `js/i18n.js` | 20言語の文言 |
 | `tools/ogp.cjs` | シェア用の画像を作り直す |
