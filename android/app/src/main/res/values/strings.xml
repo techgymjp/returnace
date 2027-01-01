@@ -4,6 +4,6 @@
     <string name="title_activity_main">Return Ace</string>
     <string name="package_name">jp.techgym.returnace</string>
     <string name="custom_url_scheme">jp.techgym.returnace</string>
-    <!-- Google 公式のテスト用アプリ ID。AdMob に「リターンエース」を登録したら、そのアプリ ID に差し替える -->
-    <string name="admob_app_id">ca-app-pub-3940256099942544~3347511713</string>
+    <!-- AdMob の Android アプリ「リターンエース」のアプリ ID -->
+    <string name="admob_app_id">ca-app-pub-6411535997477460~7103083362</string>
 </resources>

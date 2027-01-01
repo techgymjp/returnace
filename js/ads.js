@@ -12,9 +12,13 @@ export const Ads = (() => {
       rewarded: 'ca-app-pub-3940256099942544/5224354917',
       banner: 'ca-app-pub-3940256099942544/6300978111',
     },
-    // 本番の広告ユニット（AdMob の Android アプリ「リターンエース」）。届いたらここに入れる。
+    // 本番の広告ユニット（AdMob の Android アプリ「リターンエース」）。
     // アプリ ID は android/app/src/main/res/values/strings.xml の admob_app_id
-    production: { interstitial: '', rewarded: '', banner: '' },
+    production: {
+      interstitial: 'ca-app-pub-6411535997477460/1906597005',
+      rewarded: 'ca-app-pub-6411535997477460/9533805588',
+      banner: 'ca-app-pub-6411535997477460/3159968924',
+    },
   };
   const RETRY_MS = 20000;      // 読み込みに失敗したら少し待って再挑戦する
   const cap = window.Capacitor;
