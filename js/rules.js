@@ -1,7 +1,8 @@
 import { CFG } from './config.js';
 import { OPPONENTS, DAILY } from './opponents.js';
 
-export const speedOf = (n, opp = OPPONENTS[0]) => Math.min(opp.max, opp.speed + CFG.speedStep * Math.floor(n / CFG.speedEvery));
+// 1本ごとの球速。毎回ちがう速さになり、後の相手ほど速い球が多い
+export const speedOf = (opp, rnd = Math.random) => CFG.speedMin + (CFG.speedMax - CFG.speedMin) * rnd() ** (1 / opp.fast);
 
 // コースのくじ。-1が外（画面の左）、1が真ん中（画面の右）
 export function drawSide(past, rnd = Math.random) {
@@ -97,6 +98,6 @@ export const dayKey = (d = new Date()) => d.toISOString().slice(0, 10);
 export function dailyOpponent(key) {
   const seed = Number(key.replaceAll('-', '')) * 7919, r = seeded(seed), pick = a => a[Math.floor(r() * a.length)], kinds = ['toss', 'bounce', 'grip', 'mouth', 'glance'];
   const habit = pick(kinds), rest = kinds.filter(k => k !== habit), model = pick(['server', 'player']);
-  return { name: pick(DAILY.names), model, read: .30, need: 3, speed: 205, max: 215, rate: .9, habit, spare: '', noise: [pick(rest)], seed, daily: key,
+  return { name: pick(DAILY.names), model, read: .30, need: 3, fast: 1, rate: .9, habit, spare: '', noise: [pick(rest)], seed, daily: key,
     look: { skin: pick(DAILY.skin), hair: pick(DAILY.hair), top: pick(DAILY.top), low: pick(DAILY.low), band: pick(DAILY.band), drop: [[], ['band'], ['tail']][Math.floor(r() * 3)] }, racket: pick(DAILY.racket) };
 }

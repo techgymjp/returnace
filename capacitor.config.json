@@ -1,0 +1,8 @@
+{
+  "appId": "jp.techgym.returnace",
+  "appName": "リターンエース",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#1c3347"
+  }
+}

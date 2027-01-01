@@ -5,7 +5,7 @@ export const CFG = {
 
   // 1回の遊び
   games: 5, points: 4,     // 4点先取のゲームを最大5つ。自分の点になるのはリターンエースだけ
-  speedStep: 5, speedEvery: 3,   // 速さの始まりと上限は相手ごと（js/opponents.js）
+  speedMin: 200, speedMax: 263.4, // 球速の幅。1本ごとにこの中で決まる
   maxSameSide: 3,          // 同じコースが続いてよい本数
   resultTime: 2.0,         // 結果を見せてから次の1本まで
   gameTime: 1.6,           // ゲームが終わった時に足す時間

@@ -14,15 +14,15 @@ test('球の飛ぶ時間が目安に合い、ネットを越える', () => {
       const p = serve(kmh, from, c);
       assert.ok(Math.abs(p.arrive - want) < 0.03, `${kmh}: ${p.arrive}`);
     }
-  for (let k = 190; k <= 230; k += 5) for (const c of [CFG.wide, CFG.middle]) {
+  for (let k = 190; k <= 264; k += 4.2) for (const c of [CFG.wide, CFG.middle]) {
     const p = serve(k, from, c), net = p.pts.find(q => q[2] >= 0), hit = p.pts.find(q => q[2] >= CFG.hitZ);
     assert.ok(net[1] > 1.0, `${k} net ${net[1]}`);
     assert.ok(hit[1] > 0.5 && hit[1] < 1.7, `${k} hit ${hit[1]}`);
   }
 });
-test('速さは3本ごとに5キロ上がり、相手ごとの上限で止まる', () => {
-  assert.deepEqual([0, 2, 3, 6, 40].map(n => speedOf(n)), [195, 195, 200, 205, 205]);
-  assert.deepEqual([0, 40].map(n => speedOf(n, OPPONENTS[5])), [218, 228]);
+test('球速は1本ごとに200〜263.4キロで変わり、後の相手ほど速い球が多い', () => {
+  const avg = OPPONENTS.map((o, i) => { const r = seeded(i + 1), v = Array.from({ length: 4000 }, () => speedOf(o, r)); assert.ok(Math.min(...v) >= 200 && Math.min(...v) < 215 && Math.max(...v) <= 263.4 && Math.max(...v) > 260, o.name); return v.reduce((a, b) => a + b) / v.length; });
+  for (let i = 1; i < avg.length; i++) assert.ok(avg[i] > avg[i - 1]);
 });
 test('同じ側は4回続かない', () => {
   const s = []; for (let i = 0; i < 5000; i++) s.push(drawSide(s));

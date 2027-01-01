@@ -38,4 +38,36 @@ npm test
 - 「2本を見返す」は1ゲームに1回。直前の2本を並べて流すだけで、答えは言わない
 - 「今日のサーバー」は世界時の日付から決まる。日本では朝9時に替わる
 
+- 球速は1本ごとに200〜263.4キロの間で変わる。後の相手ほど速い球が多い
+- ポーズから戻ると、打たれる前なら同じ1本を最初から、打たれた後なら別の球になる
+
 3D表示は three.js（MIT、`vendor/`）。
+
+## Android アプリ
+
+Capacitor 8 で包んだアプリ（`jp.techgym.returnace`）。ゲームのファイルはすべて同梱し、通信がなくても遊べる。
+
+- 動作確認用の APK（テスト広告）：https://github.com/techgymjp/returnace/releases/tag/android-latest
+- 直接入れる：https://github.com/techgymjp/returnace/releases/latest/download/returnace.apk
+
+![リリース画面の QR コード](docs/apk-qr.png)
+
+`main` に入れると `.github/workflows/android.yml` が APK を作り、上のページへ載せる。署名鍵の Secrets が登録されていれば、Google Play 用の AAB（本番広告）も作る。
+
+| 場所 | 中身 |
+|---|---|
+| `scripts/build-web.js` | アプリに入れるファイルを `www/` にまとめる。行末に `@web-only` とある行は取り除く |
+| `js/ads.js` | 広告。Web 版では何もしない。本番の広告ユニット ID はここに入れる |
+| `android/app/src/main/res/values/strings.xml` | AdMob のアプリ ID（`admob_app_id`） |
+| `tools/icons.cjs` `tools/store.cjs` | アイコンと起動画面、ストア用の画像を作り直す |
+| `docs/store/listing.md` | Google Play の掲載文 |
+
+広告の場面
+
+- バナー：題名、遊び方、ポーズ、結果の画面だけ
+- 全画面：遊び始める時、題名へ戻る時、ポーズからの再開、結果から次へ進む時に毎回
+- リワード：試合に負けた時だけ、最後のゲームを0対0からやり直せる。1試合に1回。球は新しく配り直す。使ったことは結果とシェアの文に出る
+
+## ライセンス
+
+著作権はテックジム株式会社にあり、許可のない複製、改変、再配布、公開、販売を禁止する。受講生が学習のために複製、改変することは許可する（公開や商用の利用は不可）。くわしくは `LICENSE`。同梱のライブラリと素材は、それぞれの条件に従う。

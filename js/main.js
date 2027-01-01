@@ -4,6 +4,8 @@ import { serve, at, lob, lobAt } from './physics.js';
 import { speedOf, drawSide, stance, judge, spottedAt, newMatch, score, nextGame, pointName, verdict, herNeed, cuesFor, lookAt, readLimit, seeded, dayKey, dailyOpponent } from './rules.js';
 import { build } from './scene.js';
 import { OPPONENTS } from './opponents.js';
+import { Ads } from './ads.js';
+import { APP_VERSION } from './build-info.js';
 import { Server, Player, Face, makePlan } from './moves.js';
 import { fetchModel, bust, variant } from './actor.js';
 import { loadAudio, wake, sleep, play, hush, music, dip, setMuted } from './audio.js';
@@ -22,7 +24,7 @@ function setLang(l) {
   document.querySelectorAll('[data-t]').forEach(e => { e.textContent = tr[e.dataset.t]; });
   document.querySelectorAll('[data-a]').forEach(e => e.setAttribute('aria-label', tr[e.dataset.a]));
   $('steps').replaceChildren(...tr.how.map(s => Object.assign(document.createElement('li'), { textContent: fill(s, CFG.games) })));
-  $('lang').value = l;
+  $('lang').value = l; $('policy').href = `https://techgym.jp/privacy-policy${l === 'ja' ? '' : '-en'}/`;
 }
 LANGS.forEach(([c, n]) => $('lang').add(new Option(n, c)));
 setLang(pickLang([new URLSearchParams(location.search).get('lang'), store.get('lang'), ...(navigator.languages || [navigator.language])]));
@@ -47,11 +49,13 @@ enter(OPPONENTS[0]);
 const touch = matchMedia('(pointer: coarse)').matches;
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), aim = new THREE.Vector3();
 
+let held = false, salt = 0;   // held: ポーズややり直しの案内で止めている
 let screen = 'title', clock = 0, g = null, s = null, paused = false;
 
 function show(name) {
   screen = name; document.body.dataset.screen = name; if (name !== 'play') music(...CFG.bgmMenu);
   for (const k of ['title', 'how', 'pick', 'play', 'result']) $(k).hidden = k !== name;
+  $('legal').hidden = !Ads.native || name !== 'title'; banner();
 }
 
 /* ---------- 1回の遊び ---------- */
@@ -66,8 +70,12 @@ function newGame(opp = chosen) {
   $('hint').className = ''; show('play'); placeFace(); nextServe();
 }
 function nextServe() {
-  if (g.end) { g.end = ''; if (!nextGame(g.m)) return finish(); }
-  const m = g.m, rnd = g.rnd === Math.random ? Math.random : seeded(m.opp.seed + g.n * 101 + 1), side = drawSide(g.sides, rnd), kmh = speedOf(g.n, m.opp);
+  if (g.end) { g.end = ''; if (!nextGame(g.m)) return verdict(g.m) === 'lose' && Ads.canReward && !g.redo ? offerRedo() : finish(); }
+  deal();
+}
+// 1本を配る。salt は、打たれた後に中断した時だけ変え、同じ球を見直せないようにする
+function deal(salt = 0) {
+  const m = g.m, rnd = g.rnd === Math.random ? Math.random : seeded(m.opp.seed + g.n * 101 + 1 + salt * 7919), side = drawSide(g.sides, rnd), kmh = speedOf(m.opp, rnd);
   g.sides.push(side); const cues = cuesFor(m, side, rnd); if (m.tell && cues[lookAt(m.habit)]) g.seen = [g.n + 1, lookAt(m.habit)];
   beginServe(side, kmh, cues);
   // 初めての試合の3本だけ、操作を1つずつ教える
@@ -164,7 +172,7 @@ function resolve() {
 /* ---------- 指 ---------- */
 const ptr = { id: null, ax: 0, ay: 0, x: 0, y: 0, time: 0, peak: 0, live: false };
 const rel = ms => (ms - s.hitWall) / 1000;
-const playing = () => screen === 'play' && !replay && s && !s.result && !paused;
+const playing = () => screen === 'play' && !replay && s && !s.result && !paused && !held;
 
 function press(ms) { if (playing() && !s.hit) { s.down = rel(ms); s.up = null; } }
 function release(ms) { if (playing() && s.down !== null && s.up === null) { s.up = rel(ms); ease(); } }
@@ -255,7 +263,7 @@ function tickPlay(dt, now) {
   while (s.bounced < s.plan.n && t >= s.plan.times[s.bounced]) { play('bounce', .7); dip(); s.bounced++; }
   if (before < -CFG.tossTime && t >= -CFG.tossTime) { hush(.03, .12); music(...CFG.bgmToss, .1); }   // トスから打球までは、ほぼ無音
   if (!s.hit && t >= 0) {
-    s.hit = true; $('hint').className = ''; s.hitWall = now - t * 1000; play('hit'); $('kmh').textContent = `${s.kmh} km/h`;
+    s.hit = true; $('hint').className = ''; s.hitWall = now - t * 1000; play('hit'); $('kmh').textContent = `${Math.round(s.kmh)} km/h`;
     if (s.up !== null) ease();
   }
   if (!s.floor && t >= s.path.bounced) { s.floor = true; play('bounce', .8, 0, 1.2); }
@@ -323,7 +331,7 @@ function frame(now) {
   const raw = (now - last) / 1000;
   if (screen === 'title' && touch && raw < .03) return;   // 題名の画面は軽く
   last = now;
-  if (paused || screen === 'result' || screen === 'how' || screen === 'pick') return;
+  if (paused || held || screen === 'result' || screen === 'how' || screen === 'pick') return;
   const dt = Math.min(.1, Math.max(0, raw)); clock += dt;
   if (replay) { tickReplay(dt); return; }
   if (screen === 'title') tickTitle(dt); else { tickPlay(dt, now); view.pace(raw); }
@@ -336,26 +344,29 @@ function finish() {
   const served = g.reads.length, spot = spottedAt(g.reads), top = g.aces.reduce((m, a) => Math.max(m, a.kmh), 0), m = g.m, v = verdict(m), i = OPPONENTS.indexOf(m.opp), champ = v === 'win' && i === OPPONENTS.length - 1;
   if (v) store.set(lossKey(m.opp), v === 'win' ? 0 : lossOf(m.opp) + 1);
   if (v === 'win' && i >= rank) { rank = i + 1; store.set('rank', rank); }
-  sum = { served, spot, aces: g.aces.length, won: m.won, need: m.opp.need, kept: v === 'win' && !!spot && !m.goneAt, v, name: m.opp.name, i, daily: m.opp.daily || '', champ };
+  $('rest').hidden = $('redo').hidden = true; held = false;
+  sum = { redo: !!g.redo, served, spot, aces: g.aces.length, won: m.won, need: m.opp.need, kept: v === 'win' && !!spot && !m.goneAt, v, name: m.opp.name, i, daily: m.opp.daily || '', champ };
   $('rH').textContent = { win: tr.win, lose: tr.lose }[v] || tr.stop; $('result').dataset.v = v;
   $('rO').textContent = sum.daily ? `${tr.daily}  ${sum.daily}  ${sum.name}` : `${i + 1}/${OPPONENTS.length}  ${sum.name}`;
+  if (sum.redo) $('rO').textContent += `\n${tr.redone}`;
   $('rN').textContent = m.won; $('rT').textContent = `/${m.opp.need}`;
   $('rS').textContent = spot ? fill(tr.spot, spot) : tr.nospot;
   // 負けたら、次に見る所を1つだけ教える
   const line = champ ? tr.champ : v === 'lose' && g.seen ? fill(tr.look, g.seen[0]).replace('{x}', tr[g.seen[1]]) : m.goneAt ? fill(tr.gone, m.goneAt) : sum.kept ? tr.kept : '';
   $('rG').hidden = !line; $('rG').textContent = line;
   $('rA').textContent = `${g.aces.length}/${served}`;
-  $('rF').hidden = !top; $('rK').textContent = `${top} km/h`;
-  const more = v === 'win' && i >= 0 && !champ; $('again').textContent = more ? tr.next : tr.again; $('again').onclick = () => { wake(); newGame(more ? OPPONENTS[i + 1] : m.opp); };
+  $('rF').hidden = !top; $('rK').textContent = `${Math.round(top)} km/h`;
+  const more = v === 'win' && i >= 0 && !champ; $('again').textContent = more ? tr.next : tr.again; $('again').onclick = () => { wake(); viaAd(() => newGame(more ? OPPONENTS[i + 1] : m.opp)); };
   // エースの軌道。上が相手側
   const X = x => (60 + x * 9).toFixed(1), Y = z => (118 + z * 9).toFixed(1);
   $('paths').innerHTML = g.aces.map(a => `<path d="M${X(a.x0)} ${Y(12.4)}L${X(a.x)} ${Y(a.z)}"/><circle cx="${X(a.x)}" cy="${Y(a.z)}" r="2.6"/>`).join('');
   $('panel').hidden = true; $('copy').textContent = tr.copy;
   hush(.25, .6); show('result');
 }
-const shareText = () => `${tr.title}\n${sum.daily ? `${tr.daily} ${sum.daily} ${sum.name}` : `${sum.name} (${sum.i + 1}/${OPPONENTS.length})`}${sum.v === 'win' ? ' ' + tr.win : ''}\n${tr.brk} ${sum.won}/${sum.need}｜${tr.ace} ${sum.aces}\n${sum.spot ? fill(tr.spot, sum.spot) + '\n' : ''}${sum.kept ? tr.kept + '\n' : ''}${tr.cta}\n${CFG.hashtag}`.replace(/[\u200b\u2060]/g, '');
+const shareText = () => `${tr.title}\n${sum.daily ? `${tr.daily} ${sum.daily} ${sum.name}` : `${sum.name} (${sum.i + 1}/${OPPONENTS.length})`}${sum.v === 'win' ? ' ' + tr.win : ''}\n${tr.brk} ${sum.won}/${sum.need}｜${tr.ace} ${sum.aces}\n${sum.spot ? fill(tr.spot, sum.spot) + '\n' : ''}${sum.kept ? tr.kept + '\n' : ''}${sum.redo ? tr.redone + '\n' : ''}${tr.cta}\n${CFG.hashtag}`.replace(/[\u200b\u2060]/g, '');
 $('share').onclick = async () => {
   const text = shareText();
+  if (Ads.native) { try { await cap('Share').share({ text, url: CFG.url }); } catch { /* 取りやめ */ } return; }
   if (touch && navigator.share) {
     try { await navigator.share({ text, url: CFG.url }); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
@@ -378,29 +389,70 @@ let mute = store.get('mute') === '1';
 for (const k of ['click', 'touchend', 'keydown']) addEventListener(k, wake, { passive: true });   // 題名の画面でも、最初に触れた時から曲を鳴らす
 const drawMute = () => { setMuted(mute); $('mute').setAttribute('aria-pressed', String(!mute)); $('mute').classList.toggle('off', mute); };
 $('mute').onclick = () => { mute = !mute; store.set('mute', mute ? '1' : '0'); drawMute(); };
-$('start').onclick = () => { wake(); if (rank) openPick(); else newGame(OPPONENTS[0]); };
-$('daily').onclick = () => { wake(); newGame(dailyOpponent(dayKey())); };
+$('start').onclick = () => { wake(); if (rank) openPick(); else viaAd(() => newGame(OPPONENTS[0])); };
+$('daily').onclick = () => { wake(); viaAd(() => newGame(dailyOpponent(dayKey()))); };
 function openPick() {
   $('list').replaceChildren(...OPPONENTS.map((o, i) => {
     const b = document.createElement('button'), lock = i > rank; b.className = 'card' + (i < rank ? ' done' : '') + (i === rank ? ' now' : ''); b.disabled = lock;
     b.append(Object.assign(new Image(), { src: `assets/face${i + 1}.webp`, alt: '', width: 192, height: 192 }), Object.assign(document.createElement('span'), { textContent: `${i + 1}  ${lock ? '?' : o.name}` })); b.dir = 'ltr';
-    b.onclick = () => { wake(); newGame(o); }; return b;
+    b.onclick = () => { wake(); viaAd(() => newGame(o)); }; return b;
   })); show('pick');
 }
 $('back2').onclick = () => show('title');
 $('howto').onclick = () => { show('how'); $('how').scrollTop = 0; $('back').focus({ preventScroll: true }); };
-$('back').onclick = () => show('title');
-$('home').onclick = () => { srv.reset(); srv.roll = 0; hush(0); show('title'); };
-$('quit').onclick = () => { replay = null; $('replay').hidden = true; $('hud').hidden = $('face').hidden = false; if (srv2) { srv2.root.visible = face2.root.visible = false; srv.root.visible = face.root.visible = true; } view.whole();
+$('back').onclick = () => viaAd(() => show('title'));
+$('home').onclick = () => viaAd(() => { srv.reset(); srv.roll = 0; hush(0); $('rest').hidden = true; held = false; show('title'); });
+$('quit').onclick = () => rest();
+$('resume').onclick = () => viaAd(unrest);
+$('stop').onclick = () => { replay = null; $('replay').hidden = true; $('hud').hidden = $('face').hidden = false; if (srv2) { srv2.root.visible = face2.root.visible = false; srv.root.visible = face.root.visible = true; } view.whole();
   if (g.end) { const m = g.m, was = m.goneAt; g.end = ''; nextGame(m); if (!verdict(m)) m.goneAt = was; }   // ゲームが決まった直後にやめても、その1つを数える
   if (g.reads.length) finish(); else $('home').onclick(); };
 
 // 画面を離れたら止め、戻ったら同じ1本を最初から
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { paused = true; sleep(); return; }
+  if (document.hidden) { if (screen === 'play' && !held) rest(); paused = true; sleep(); return; }
   paused = false; wake(); last = performance.now(); ptr.id = null;
-  if (replay) endReplay(); else if (screen === 'play' && !s.result) beginServe(s.side, s.kmh, s.cues);
 });
+
+/* ---------- ポーズ、やり直し、アプリだけの部分 ---------- */
+const cap = name => window.Capacitor.Plugins[name];
+function banner() { document.body.classList.toggle('rest', screen === 'play' && !$('rest').hidden); Ads.setBanner(screen === 'title' || screen === 'how' || screen === 'result' || (screen === 'play' && !$('rest').hidden)); }
+// 決まった場面で全画面広告をはさむ。Web 版と、広告が読めない時は、そのまま進む
+let waiting = false;
+function viaAd(go) {
+  if (!Ads.available) return go(); if (waiting) return; waiting = true;
+  Ads.showInterstitial(3000).catch(() => {}).then(() => { waiting = false; go(); });
+}
+function rest() {
+  if (screen !== 'play' || held) return; if (replay) endReplay();
+  held = true; $('rest').hidden = false; ptr.id = null; hush(0, .1); music(...CFG.bgmPlay, .2); banner();
+}
+// 打たれる前なら同じ1本を最初から。打たれた後なら、答えを見ているので別の球にする
+function unrest() {
+  held = false; $('rest').hidden = true; banner(); last = performance.now(); ptr.id = null;
+  if (s.result) return; if (!s.hit) return beginServe(s.side, s.kmh, s.cues);
+  g.sides.pop(); deal(++salt);
+}
+// 負けた時だけ、最後のゲームを0対0からやり直せる。1試合に1回。球は新しく配るので、答えは分からない
+let redoTimer = 0;
+function offerRedo() { held = true; $('redo').hidden = false; redoTimer = setTimeout(() => $('redoNo').onclick(), 8000); }
+$('redoNo').onclick = () => { if (waiting) return; clearTimeout(redoTimer); finish(); };
+$('redoYes').onclick = async () => {
+  if (waiting) return; waiting = true; clearTimeout(redoTimer);
+  const got = await Ads.showRewarded().catch(() => ''); waiting = false; $('redo').hidden = true; held = false; last = performance.now();
+  if (got !== 'rewarded') return finish();
+  const m = g.m; g.redo = 1; m.game--; m.me = m.her = m.streak = 0; deal();
+};
+if (Ads.native) {
+  document.body.classList.add('app'); document.body.classList.toggle('ads', Ads.available);
+  $('ver').textContent = APP_VERSION === 'dev' ? '' : APP_VERSION;
+  Ads.initDone.then(() => { $('adset').hidden = !Ads.privacyOptionsRequired; }); $('adset').onclick = () => Ads.showPrivacyOptions();
+  cap('App').addListener('backButton', () => {
+    if (waiting || Ads.showing) return;
+    if (!$('redo').hidden) $('redoNo').onclick(); else if (held) $('resume').onclick(); else if (screen === 'play') rest();
+    else if (screen === 'how') $('back').onclick(); else if (screen === 'pick') show('title'); else cap('App').exitApp();
+  });
+}
 
 /* ---------- 準備。終わるまで始められない ---------- */
 try { await loadAudio(); } catch (e) { console.warn('音を用意できない端末です', e); }
@@ -410,4 +462,4 @@ $('start').disabled = $('daily').disabled = false; $('start').dataset.t = 'start
 show('title'); requestAnimationFrame(frame);
 
 // 自動の確認用
-if (new URLSearchParams(location.search).has('debug')) window.__ra = { get s() { return s; }, get g() { return g; }, get fov() { return cam.fov; }, view, get srv() { return srv; }, me, get face() { return face; }, tickFace, newGame, OPPONENTS, finish: () => finish(), CFG };
+if (new URLSearchParams(location.search).has('debug')) window.__ra = { get s() { return s; }, get g() { return g; }, get fov() { return cam.fov; }, view, get srv() { return srv; }, me, get face() { return face; }, tickFace, newGame, OPPONENTS, finish: () => finish(), CFG }; // @web-only
