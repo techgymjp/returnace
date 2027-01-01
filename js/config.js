@@ -52,7 +52,7 @@ export const CFG = {
   camZ: 18.0, camY: 2.15, camSide: -0.5,                  // 返す人の後ろのカメラ
   faceX: 6, faceY: 2.4, faceZ: 5,                        // 相手が助けを求めて見る、陣営の方向
   fovWait: 24, fovHold: 18, fovHit: 50, hitLook: .22,   // hitLook: 当たった後、その場を映し続ける秒数
-  myHair: 'e2b65c', myScalp: 'a07c3c',                     // 自分の髪の色と、帯の上の短い部分の色
+  myHair: 'e2b65c', myScalp: 'a07c3c',                     // 自分の髪の色と、前髪の下地の色
   wide: { x: -3.55, z: 5.5 }, middle: { x: -0.4, z: 5.8 },
 
   // BGMの大きさ [静かな層, 旋律と打楽器]

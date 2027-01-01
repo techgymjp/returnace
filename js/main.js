@@ -5,7 +5,7 @@ import { speedOf, drawSide, stance, judge, spottedAt, newMatch, score, nextGame,
 import { build } from './scene.js';
 import { OPPONENTS } from './opponents.js';
 import { Ads } from './ads.js';
-import { LongHair } from './hair.js';
+import { shortHair } from './hair.js';
 import { APP_VERSION } from './build-info.js';
 import { Server, Player, Face, makePlan } from './moves.js';
 import { fetchModel, bust, variant } from './actor.js';
@@ -39,8 +39,8 @@ const [view, mA, mB] = await Promise.all([build($('c')), fetchModel('assets/serv
   const b = $('start'); b.textContent = '↻'; b.disabled = false; b.onclick = () => location.reload(); throw e;
 });
 const { cam, ball, trail, ballShadow, bodyShadow, myShadow } = view;
-const mine = variant(mB, { hair: CFG.myScalp }); mine.g.morphAttributes = {}; mine.h = { ...mine.h, faces: [] };   // 自分は後ろ姿だけなので、表情は持たせない
-const me = new Player(mine), models = { server: mA, player: mB }; view.scene.add(me.root); const hair = new LongHair(me, '#' + CFG.myHair);
+const mine = variant(mB, { hair: CFG.myScalp, drop: ['band'] }); mine.g.morphAttributes = {}; mine.h = { ...mine.h, faces: [] };   // 自分は後ろ姿だけなので、表情は持たせない
+const me = new Player(mine), models = { server: mA, player: mB }; view.scene.add(me.root); shortHair(me, '#' + CFG.myHair);
 // 相手を入れ替える。2つ目は「思い出す」で並べる時だけ作る
 let srv, face, srv2 = null, face2 = null, cast = null;
 function enter(opp) {
@@ -303,7 +303,7 @@ function tickPlay(dt, now) {
   srv.update(t, s.tx, ball.position, clock, dt); tickFace(dt);
   bodyShadow.position.set(srv.root.position.x, .012, srv.root.position.z + .15);
   if (s.flick) s.lunge += dt * s.scale;
-  me.root.visible = myShadow.visible = true; me.update(s, clock, dt * s.scale, ball.position); hair.update(dt * s.scale); myShadow.position.set(me.root.position.x, .012, me.root.position.z - .12);
+  me.root.visible = myShadow.visible = true; me.update(s, clock, dt * s.scale, ball.position); myShadow.position.set(me.root.position.x, .012, me.root.position.z - .12);
 
   // カメラ。長押しの間は肩越しに相手へ寄り、打たれたら引いて2人とも映す
   const holding = s.down !== null && s.up === null && !s.hit;
