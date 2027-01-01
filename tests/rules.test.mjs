@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CFG } from '../js/config.js';
 import { serve } from '../js/physics.js';
-import { cuesFor, dailyOpponent, drawSide, herNeed, seeded, verdict, judge, newMatch, nextGame, score, speedOf, spottedAt, stance } from '../js/rules.js';
+import { cuesFor, dailyOpponent, drawSide, herNeed, seeded, verdict, judge, newMatch, readLimit, nextGame, score, speedOf, spottedAt, stance } from '../js/rules.js';
 import { OPPONENTS } from '../js/opponents.js';
 import { LANGS, T } from '../js/i18n.js';
 
@@ -32,11 +32,14 @@ test('読んだ時だけエースになる', () => {
   const f = (wall, o = {}) => ({ side: -1, wall, sim: wall * CFG.slowmo, power: 0.8, ...o });
   assert.equal(judge(-1, f(0.25), 'good', 0.64), 'ace');
   assert.equal(judge(-1, f(0.45), 'good', 1.1), 'returned');
-  assert.equal(judge(-1, f(0.42), 'good', 0.64), 'float');
+  assert.equal(judge(-1, f(0.51), 'good', 0.64), 'float');
   assert.equal(judge(-1, f(0.8), 'good', 0.64), 'passed');
   assert.equal(judge(1, f(0.25), 'good', 0.64), 'miss');
   assert.equal(judge(-1, null, 'good', 0.64), 'passed');
-  assert.equal(judge(-1, f(0.3), 'nohold', 0.64), 'passed');
+  assert.equal(judge(-1, f(0.35), 'nohold', 0.64), 'passed');
+});
+test('負け続けると締切がゆるむが、見てから反応しただけではエースにならない', () => {
+  for (const o of OPPONENTS) { assert.ok(readLimit(o, 2) > readLimit(o)); assert.ok(readLimit(o, 99) < .41); assert.equal(readLimit(o, 3), readLimit(o, 99)); }
 });
 test('離し方', () => {
   assert.equal(stance(null, null), 'nohold');

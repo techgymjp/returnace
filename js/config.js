@@ -23,7 +23,7 @@ export const CFG = {
 
   // 離す（打つ瞬間からのずれ）
   holdMin: 0.25,           // 打つ瞬間より、これ以上前から押していれば「構えた」
-  releaseEarly: -0.12, releaseLate: 0.20,
+  releaseEarly: -0.12, releaseLate: 0.30,
   delayNoHold: 0.25, delayEarly: 0.12, delayLate: 0.12, // 動き出しの遅れ
   slowmo: 1,               // 離す時が合った時の、球の見え方。1で実際の速さのまま
 
@@ -32,12 +32,13 @@ export const CFG = {
   flickPx: 22, flickDx: 14,// はじいたと見なす距離
   flickFinish: 0.09,       // 強さを測り終えるまで
   flickFast: 1.5,          // 最強と見なす速さ（px/ミリ秒）
-  moveTime: 0.28,          // はじいてから、打てる所へ着くまで
+  moveTime: 0.17,          // はじいてから、打てる所へ着くまで
   floatGrace: 0.10,        // 間に合わなくても、当たって浮く幅
   readTime: 0.27,          // これより早ければ「読んでいた」。相手は一歩も動けない
   okTime: 0.50,            // これより遅いと浮く
   powerMin: 0.2, powerAce: 0.35, powerKey: 0.8,
 
+  help: 0.02, helpMax: 3,  // 同じ相手に負けるたびに、読む締切をゆるめる量と回数。勝つと元に戻る
   hintAfter: 10,           // 抜かれた本数。一言だけ出す
   spotRun: 3,              // 続けて読めたら「見破った」とする本数
 

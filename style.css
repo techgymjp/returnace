@@ -44,7 +44,7 @@ li::before{content:counter(n);display:grid;place-items:center;width:36px;height:
 #recall{position:fixed;top:calc(env(safe-area-inset-top) + 84px);inset-inline-start:14px;min-height:46px;max-width:46vw;padding:8px 16px 8px 12px;border-radius:23px;background:rgba(16,30,42,.86);display:flex;gap:8px;align-items:center;font-weight:800;font-size:16px;line-height:1.15;text-align:start}#recall svg{width:22px;height:22px;flex:none;color:var(--ball)}
 #replay{position:fixed;inset:0;display:grid;grid-auto-rows:1fr;gap:0}#replay b{font-size:30px;line-height:1;font-weight:900;padding:calc(env(safe-area-inset-top) + 16px) 18px;text-shadow:0 2px 0 var(--ink),0 0 10px var(--ink);direction:ltr}#replay b+b{border-top:3px solid var(--cream)}
 @media (orientation:landscape){#replay{grid-auto-rows:auto;grid-auto-flow:column;grid-auto-columns:1fr;direction:ltr}#replay b+b{border-top:0;border-left:3px solid var(--cream)}}
-#face{position:fixed;top:calc(env(safe-area-inset-top) + 56px);inset-inline-end:12px;width:clamp(84px,24vw,112px);aspect-ratio:1;border-radius:50%;border:3px solid var(--cream);pointer-events:none}
+#face{position:fixed;top:calc(env(safe-area-inset-top) + 56px);inset-inline-end:12px;width:clamp(96px,30vw,132px);aspect-ratio:1;border-radius:50%;border:3px solid var(--cream);pointer-events:none}
 [dir=rtl] #hud{padding:calc(env(safe-area-inset-top) + 12px) 14px 0 60px}
 #quit{z-index:2;position:fixed;top:calc(env(safe-area-inset-top) + 5px);inset-inline-end:8px;width:46px;height:46px;border-radius:50%;background:none;display:grid;place-items:center;filter:none}
 #quit svg{stroke-width:2.6}
@@ -80,3 +80,4 @@ li::before{content:counter(n);display:grid;place-items:center;width:36px;height:
 #pick .main{margin-top:auto}#rO{font-weight:700;white-space:pre-wrap;margin-top:4px}#rH{color:var(--cream)}#result[data-v=win] #rH{color:var(--ball)}.cap{font-weight:700;margin-bottom:-8px}
 @media (max-height:700px){#title .foot{gap:10px}}
 @media (max-height:700px) and (orientation:portrait){#result{gap:12px;padding-top:16px}#result .big{font-size:64px}#result .st{margin-top:-4px}#court{max-height:200px}}
+#hint.guide{bottom:12vh;left:22px;right:22px;padding:14px 18px;border-radius:16px;background:rgba(16,30,42,.9);font-size:20px;line-height:1.45;text-shadow:none;text-wrap:balance}

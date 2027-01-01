@@ -19,14 +19,14 @@ export function stance(down, up) {
 }
 
 // flick: {side, wall(打たれてからの実時間), sim(ゲーム内の時間), power, second(はじき直し)}
-export function judge(side, flick, st, arrive) {
+export function judge(side, flick, st, arrive, read = CFG.readTime) {
   if (!flick) return 'passed';
   if (flick.side !== side) return 'miss';
   const delay = { nohold: CFG.delayNoHold, early: CFG.delayEarly, late: CFG.delayLate, good: 0 }[st];
   const spare = arrive - (Math.max(0, flick.sim) + delay + CFG.moveTime);
   if (spare < -CFG.floatGrace) return 'passed';
   if (spare < 0 || flick.second || flick.wall > CFG.okTime || flick.power < CFG.powerMin) return 'float';
-  return flick.wall <= CFG.readTime && flick.power >= CFG.powerAce ? 'ace' : 'returned';
+  return flick.wall <= read && flick.power >= CFG.powerAce ? 'ace' : 'returned';
 }
 
 // 何本目で見破ったか。早く正しく読めた球が続いた、最初の1本
@@ -83,6 +83,8 @@ export function cuesFor(m, side, rnd = Math.random) {
   o.noise.forEach((k, i) => { if (m.habit !== k && (m.habit !== 'double' || (k !== 'bounce' && k !== 'mouth')) && (i ? rnd() : b) < .35) c[k] = 1; });
   return c;
 }
+// 同じ相手に負け続けた時の、締切のゆるめ方
+export const readLimit = (opp, losses = 0) => opp.read + CFG.help * Math.min(CFG.helpMax, losses);
 // 負けた時に教える、次に見る所
 export const lookAt = habit => habit === 'double' ? 'mouth' : habit;
 
@@ -95,6 +97,6 @@ export const dayKey = (d = new Date()) => d.toISOString().slice(0, 10);
 export function dailyOpponent(key) {
   const seed = Number(key.replaceAll('-', '')) * 7919, r = seeded(seed), pick = a => a[Math.floor(r() * a.length)], kinds = ['toss', 'bounce', 'grip', 'mouth', 'glance'];
   const habit = pick(kinds), rest = kinds.filter(k => k !== habit), model = pick(['server', 'player']);
-  return { name: pick(DAILY.names), model, need: 3, speed: 205, max: 215, rate: .9, habit, spare: '', noise: [pick(rest)], seed, daily: key,
+  return { name: pick(DAILY.names), model, read: .30, need: 3, speed: 205, max: 215, rate: .9, habit, spare: '', noise: [pick(rest)], seed, daily: key,
     look: { skin: pick(DAILY.skin), hair: pick(DAILY.hair), top: pick(DAILY.top), low: pick(DAILY.low), band: pick(DAILY.band), drop: [[], ['band'], ['tail']][Math.floor(r() * 3)] }, racket: pick(DAILY.racket) };
 }

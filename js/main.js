@@ -1,12 +1,12 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { CFG } from './config.js';
 import { serve, at, lob, lobAt } from './physics.js';
-import { speedOf, drawSide, stance, judge, spottedAt, newMatch, score, nextGame, pointName, verdict, herNeed, cuesFor, lookAt, seeded, dayKey, dailyOpponent } from './rules.js';
+import { speedOf, drawSide, stance, judge, spottedAt, newMatch, score, nextGame, pointName, verdict, herNeed, cuesFor, lookAt, readLimit, seeded, dayKey, dailyOpponent } from './rules.js';
 import { build } from './scene.js';
 import { OPPONENTS } from './opponents.js';
 import { Server, Player, Face, makePlan } from './moves.js';
 import { fetchModel, bust, variant } from './actor.js';
-import { loadAudio, wake, sleep, play, hush, music, setMuted } from './audio.js';
+import { loadAudio, wake, sleep, play, hush, music, dip, setMuted } from './audio.js';
 import { LANGS, RTL, T, pickLang } from './i18n.js';
 
 const $ = id => document.getElementById(id);
@@ -56,9 +56,10 @@ function show(name) {
 
 /* ---------- 1回の遊び ---------- */
 let rank = Math.min(OPPONENTS.length, Number(store.get('rank')) || 0), chosen = OPPONENTS[0];   // rank: 倒した人数
+const lossKey = o => o.daily ? 'loss.daily.' + o.daily : 'loss.' + o.name, lossOf = o => Number(store.get(lossKey(o))) || 0;
 function newGame(opp = chosen) {
   chosen = opp; enter(opp); srv.roll = 0;
-  g = { n: 0, sides: [], reads: [], aces: [], lost: 0, hinted: false, m: newMatch(opp), end: '', past: [], recalled: -1, seen: null, fresh: rank < OPPONENTS.length, rnd: opp.seed ? seeded(opp.seed) : Math.random };
+  g = { n: 0, sides: [], reads: [], aces: [], lost: 0, hinted: false, m: newMatch(opp), end: '', guide: !rank && opp === OPPONENTS[0] && !store.get('guided'), read: readLimit(opp, lossOf(opp)), past: [], recalled: -1, seen: null, fresh: rank < OPPONENTS.length, rnd: opp.seed ? seeded(opp.seed) : Math.random };
   const o = [opp, { habit: opp.spare }], uses = k => o.some(x => x.habit === k) || opp.noise.includes(k); g.pause = uses('grip') || uses('glance') ? CFG.pause : 0;
   face.kick = null; replay = null; $('replay').hidden = true; $('hud').hidden = $('face').hidden = false;
   $('b1').replaceChildren(...Array.from({ length: herNeed(opp) }, () => document.createElement('i'))); $('b2').replaceChildren(...Array.from({ length: opp.need }, () => document.createElement('i'))); $('foe').textContent = opp.name;
@@ -69,6 +70,8 @@ function nextServe() {
   const m = g.m, rnd = g.rnd === Math.random ? Math.random : seeded(m.opp.seed + g.n * 101 + 1), side = drawSide(g.sides, rnd), kmh = speedOf(g.n, m.opp);
   g.sides.push(side); const cues = cuesFor(m, side, rnd); if (m.tell && cues[lookAt(m.habit)]) g.seen = [g.n + 1, lookAt(m.habit)];
   beginServe(side, kmh, cues);
+  // 初めての試合の3本だけ、操作を1つずつ教える
+  if (g.guide && g.n < 3) { $('hint').textContent = tr.how[g.n + 1]; $('hint').className = 'on guide'; s.t -= 2; if (g.n === 2) store.set('guided', 1); return; }
   // 一言だけの助け。もう見破った人と、癖が消えた後には出さない
   if (m.opp === OPPONENTS[0] && !g.hinted && g.lost >= CFG.hintAfter && m.tell && !spottedAt(g.reads)) {
     g.hinted = true; $('hint').textContent = tr.hint; $('hint').className = 'on';
@@ -121,9 +124,9 @@ function tickReplay(dt) {
 
 const landX = side => side < 0 ? -5.2 : -0.75;
 function resolve() {
-  const st = stance(s.down, s.up), f = s.flick, res = judge(s.side, f, st, s.path.arrive);
+  const st = stance(s.down, s.up), f = s.flick, res = judge(s.side, f, st, s.path.arrive, g.read);
   s.result = res; s.scale = 1; s.st = st;
-  const read = !!f && !f.second && f.side === s.side && f.wall <= CFG.readTime;
+  const read = !!f && !f.second && f.side === s.side && f.wall <= g.read;
   g.reads.push(!g.m.tell ? false : res === 'miss' && g.m.doubt >= 1 ? null : read);   // 癖が消えた後は数えない
   if (res === 'ace' || res === 'returned' || res === 'float') {
     at(s.path, s.path.arrive, v1);
@@ -249,7 +252,7 @@ function tickPlay(dt, now) {
 
   drawRecall(); if (s.t > -CFG.tossTime - .15 && s.t < 0 && $('hint').className) $('hint').className = '';   // トスの球に文字を重ねない
   // 音のきっかけ
-  while (s.bounced < s.plan.n && t >= s.plan.times[s.bounced]) { play('bounce', .5); s.bounced++; }
+  while (s.bounced < s.plan.n && t >= s.plan.times[s.bounced]) { play('bounce', .7); dip(); s.bounced++; }
   if (before < -CFG.tossTime && t >= -CFG.tossTime) { hush(.03, .12); music(...CFG.bgmToss, .1); }   // トスから打球までは、ほぼ無音
   if (!s.hit && t >= 0) {
     s.hit = true; $('hint').className = ''; s.hitWall = now - t * 1000; play('hit'); $('kmh').textContent = `${s.kmh} km/h`;
@@ -331,6 +334,7 @@ function frame(now) {
 let sum;
 function finish() {
   const served = g.reads.length, spot = spottedAt(g.reads), top = g.aces.reduce((m, a) => Math.max(m, a.kmh), 0), m = g.m, v = verdict(m), i = OPPONENTS.indexOf(m.opp), champ = v === 'win' && i === OPPONENTS.length - 1;
+  if (v) store.set(lossKey(m.opp), v === 'win' ? 0 : lossOf(m.opp) + 1);
   if (v === 'win' && i >= rank) { rank = i + 1; store.set('rank', rank); }
   sum = { served, spot, aces: g.aces.length, won: m.won, need: m.opp.need, kept: v === 'win' && !!spot && !m.goneAt, v, name: m.opp.name, i, daily: m.opp.daily || '', champ };
   $('rH').textContent = v === 'win' ? tr.win : tr.lose; $('result').dataset.v = v;
