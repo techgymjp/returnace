@@ -54,7 +54,7 @@ export const CFG = {
   wide: { x: -3.55, z: 5.5 }, middle: { x: -0.4, z: 5.8 },
 
   // BGMの大きさ [静かな層, 旋律と打楽器]
-  bgmMenu: [.55, .5], bgmPlay: [.38, 0], bgmToss: [.02, 0],
+  bgmMenu: [.5, .5], bgmPlay: [.45, 0], bgmPoint: [.5, .24], bgmToss: [.02, 0], bgmAce: [.5, .6],   // Point: あと1点の構え
 
   // 軽さ
   dprTouch: 1.5, dprMouse: 2, slowFrame: 0.022, shadowSize: 1024,

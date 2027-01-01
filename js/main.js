@@ -89,7 +89,7 @@ function beginServe(side, kmh, cues) {
   s = { side, kmh, tx, cues, plan, path, t: plan.start - Math.random() * 0.35, hitWall: performance.now() + 9e5, scale: 1, down: null, up: null, flick: null, result: null, rt: 0, bounced: 0, hit: false, floor: false, lunge: 0, fromX: CFG.eyeX, reachX: 0, contact: null };
   srv.reset(); srv.plan = plan; me.reset(); trail.visible = false; ball.visible = true;
   board(); $('kmh').textContent = ''; $('say').className = ''; $('hint').className = '';
-  hush(.3, .5); music(...CFG.bgmPlay, .4); drawRecall();
+  hush(.3, .5); music(...(g.m.me === CFG.points - 1 ? CFG.bgmPoint : CFG.bgmPlay), .3); drawRecall();
 }
 
 /* ---------- 思い出す：直前の2本を並べて、ゆっくり見返す。答えは言わない ---------- */
@@ -138,7 +138,7 @@ function resolve() {
     play(res === 'float' ? 'soft' : 'ret', res === 'ace' ? 1 : .8);
     if (res === 'ace') {
       g.aces.push({ x0: v1.x, x, z, kmh: s.kmh });
-      play('cheer', 1, .3); hush(.9, .3);          // 歓声は0.3秒遅れて来る
+      play('cheer', 1, .3); hush(.9, .3); music(...CFG.bgmAce, .04);          // 歓声は0.3秒遅れて来る
     } else { hush(.4, .4); play('ooh', res === 'float' ? .6 : .35, .12); play('clap', .3, .9); }
   } else {
     if (f) play('whiff', .8);

@@ -35,7 +35,7 @@ export function wake() {
   if (ctx.state !== 'running') ctx.resume().catch(() => {});
   if (looping) return; looping = true;
   const at = ctx.currentTime + .05;   // 曲の2つの層は、同じ瞬間に始めて拍をそろえる
-  for (const [n, sec, to] of [['murmur', 8, crowd], ['bgm_low', 19.2, low], ['bgm_top', 38.4, top]]) {
+  for (const [n, sec, to] of [['murmur', 8, crowd], ['bgm_low', 128 / 9, low], ['bgm_top', 256 / 9, top]]) {
     if (!bufs[n]) continue;
     const s = ctx.createBufferSource(); s.buffer = bufs[n]; s.loop = true; s.loopStart = .5; s.loopEnd = .5 + sec; s.connect(to); s.start(at, .5);
   }
