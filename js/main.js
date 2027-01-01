@@ -16,7 +16,7 @@ const store = { get(k) { try { return localStorage.getItem('returnace.' + k); } 
 let lang, tr;
 const fill = (s, n) => s.replace('{n}', n);
 function setLang(l) {
-  lang = l; tr = T[l];
+  lang = l; const br = s => s.replace(/\|/g, '\u200b').replace(/」(?=[ぁ-ん])/g, '」\u2060').replace(/([、。：])(?!$)/g, '$1\u200b'); tr = Object.fromEntries(Object.entries(T[l]).map(([k, v]) => [k, l !== 'ja' ? v : Array.isArray(v) ? v.map(br) : br(v)]));
   document.documentElement.lang = l; document.documentElement.dir = RTL.includes(l) ? 'rtl' : 'ltr';
   document.title = tr.title;
   document.querySelectorAll('[data-t]').forEach(e => { e.textContent = tr[e.dataset.t]; });
@@ -337,12 +337,12 @@ function finish() {
   if (v) store.set(lossKey(m.opp), v === 'win' ? 0 : lossOf(m.opp) + 1);
   if (v === 'win' && i >= rank) { rank = i + 1; store.set('rank', rank); }
   sum = { served, spot, aces: g.aces.length, won: m.won, need: m.opp.need, kept: v === 'win' && !!spot && !m.goneAt, v, name: m.opp.name, i, daily: m.opp.daily || '', champ };
-  $('rH').textContent = v === 'win' ? tr.win : tr.lose; $('result').dataset.v = v;
+  $('rH').textContent = { win: tr.win, lose: tr.lose }[v] || tr.stop; $('result').dataset.v = v;
   $('rO').textContent = sum.daily ? `${tr.daily}  ${sum.daily}  ${sum.name}` : `${i + 1}/${OPPONENTS.length}  ${sum.name}`;
   $('rN').textContent = m.won; $('rT').textContent = `/${m.opp.need}`;
   $('rS').textContent = spot ? fill(tr.spot, spot) : tr.nospot;
   // 負けたら、次に見る所を1つだけ教える
-  const line = champ ? tr.champ : v !== 'win' && g.seen ? fill(tr.look, g.seen[0]).replace('{x}', tr[g.seen[1]]) : m.goneAt ? fill(tr.gone, m.goneAt) : sum.kept ? tr.kept : '';
+  const line = champ ? tr.champ : v === 'lose' && g.seen ? fill(tr.look, g.seen[0]).replace('{x}', tr[g.seen[1]]) : m.goneAt ? fill(tr.gone, m.goneAt) : sum.kept ? tr.kept : '';
   $('rG').hidden = !line; $('rG').textContent = line;
   $('rA').textContent = `${g.aces.length}/${served}`;
   $('rF').hidden = !top; $('rK').textContent = `${top} km/h`;
@@ -353,7 +353,7 @@ function finish() {
   $('panel').hidden = true; $('copy').textContent = tr.copy;
   hush(.25, .6); show('result');
 }
-const shareText = () => `${tr.title}\n${sum.daily ? `${tr.daily} ${sum.daily} ${sum.name}` : `${sum.name} (${sum.i + 1}/${OPPONENTS.length})`}${sum.v === 'win' ? ' ' + tr.win : ''}\n${tr.brk} ${sum.won}/${sum.need}｜${tr.ace} ${sum.aces}\n${sum.spot ? fill(tr.spot, sum.spot) + '\n' : ''}${sum.kept ? tr.kept + '\n' : ''}${tr.cta}\n${CFG.hashtag}`;
+const shareText = () => `${tr.title}\n${sum.daily ? `${tr.daily} ${sum.daily} ${sum.name}` : `${sum.name} (${sum.i + 1}/${OPPONENTS.length})`}${sum.v === 'win' ? ' ' + tr.win : ''}\n${tr.brk} ${sum.won}/${sum.need}｜${tr.ace} ${sum.aces}\n${sum.spot ? fill(tr.spot, sum.spot) + '\n' : ''}${sum.kept ? tr.kept + '\n' : ''}${tr.cta}\n${CFG.hashtag}`.replace(/[\u200b\u2060]/g, '');
 $('share').onclick = async () => {
   const text = shareText();
   if (touch && navigator.share) {
@@ -391,7 +391,9 @@ $('back2').onclick = () => show('title');
 $('howto').onclick = () => { show('how'); $('how').scrollTop = 0; $('back').focus({ preventScroll: true }); };
 $('back').onclick = () => show('title');
 $('home').onclick = () => { srv.reset(); srv.roll = 0; hush(0); show('title'); };
-$('quit').onclick = () => { replay = null; $('replay').hidden = true; $('hud').hidden = $('face').hidden = false; if (srv2) { srv2.root.visible = face2.root.visible = false; srv.root.visible = face.root.visible = true; } view.whole(); if (g.reads.length) finish(); else $('home').onclick(); };
+$('quit').onclick = () => { replay = null; $('replay').hidden = true; $('hud').hidden = $('face').hidden = false; if (srv2) { srv2.root.visible = face2.root.visible = false; srv.root.visible = face.root.visible = true; } view.whole();
+  if (g.end) { const m = g.m, was = m.goneAt; g.end = ''; nextGame(m); if (!verdict(m)) m.goneAt = was; }   // ゲームが決まった直後にやめても、その1つを数える
+  if (g.reads.length) finish(); else $('home').onclick(); };
 
 // 画面を離れたら止め、戻ったら同じ1本を最初から
 document.addEventListener('visibilitychange', () => {
