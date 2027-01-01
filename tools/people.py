@@ -53,10 +53,11 @@ def body(g, race, muscle, height, extra=()):
     return v, J
 
 U = 'expression/units/caucasian/'
-FACES = {   # 相手の表情。口を結ぶ動きは、のちの癖と紛れるので使わない
+FACES = {   # 相手の表情。口を結ぶのは癖の印なので、ほかの表情では使わない
   'doubt': {'eyebrows-left-down': 1, 'eyebrows-right-up': .9, 'eyebrows-right-extern-up': .9, 'eye-left-slit': .8, 'eye-right-slit': .35, 'mouth-corner-puller': -.25},
   'alarm': {'eyebrows-left-down': 1.1, 'eyebrows-right-down': 1.1, 'eye-left-slit': .7, 'eye-right-slit': .7, 'nose-compression': .5, 'mouth-depression-retraction': .7},
   'relief': {'mouth-corner-puller': 1.0, 'eyebrows-left-up': .45, 'eyebrows-right-up': .45, 'eye-left-slit': .3, 'eye-right-slit': .3},
+  'press': {'mouth-compression': 1.5, 'mouth-pursing': .35, 'mouth-retraction': .5},   # 癖：口を結ぶ
   'blink': {'eye-left-closure': 1, 'eye-right-closure': 1},
 }
 
@@ -144,7 +145,7 @@ def person(kind):
     skin = srgb('b98260') if fem else srgb('c79371'); hairc = srgb('2b1c15') if fem else srgb('1d1714')
     top = srgb('f3f1ea') if fem else srgb('24507d'); low = srgb('28374f') if fem else srgb('ecebe6'); shoe = srgb('f2f0ec')
     eye = (J['l-eye'] + J['r-eye']) / 2; hipY = J['l-upper-leg'][1]; kneeY = J['l-knee'][1]; ankY = J['l-ankle'][1]
-    parts = []; base0 = v.copy()
+    parts = []; base0 = v.copy(); person.base = {'skin': skin, 'hair': hairc, 'top': top, 'low': low, 'band': srgb('f7f5ef') if fem else srgb('e9e7e0')}
     bodyF = F['body']; C = lambda f: v[f].mean(0)
     armT = {s: (J[f'{s}-shoulder'], J[f'{s}-elbow'] - J[f'{s}-shoulder']) for s in 'lr'}
     def at(p, s): a, d = armT[s]; return float((np.array(p) - a) @ d / (d @ d))
@@ -176,8 +177,8 @@ def person(kind):
         for s in (1, -1):  # まぶたの際
             d = np.linalg.norm((q - np.array([s * abs(J['l-eye'][0]), eye[1] + .004, eye[2] + .012])) * [1, 1.7, 1]); c = c * (1 - .28 * math.exp(-(d / .016) ** 2))
         return c
-    paint(o, skinC); decimate(o, .5, (lambda p: p.y > eye[1] - .085 and p.z > eye[2] - .045) if fem else None)
-    if fem: o.vertex_groups.remove(o.vertex_groups['thin'])
+    paint(o, skinC); decimate(o, .5, lambda p: p.y > eye[1] - .085 and p.z > eye[2] - .045)
+    o.vertex_groups.remove(o.vertex_groups['thin'])
     tv = BVHTree.FromPolygons([tuple(x) for x in v[:13380]], bodyF)
     tights = [f for f in F['helper-tights']]
     # 上着
@@ -233,7 +234,7 @@ def person(kind):
             for q in bm.verts:  # ひだ
                 k = float(smoothstep(waist, y, q.co.y)); a = math.atan2(q.co.x, q.co.z - cz); r = math.hypot(q.co.x, q.co.z - cz) + .017 + k * (.012 + .011 * math.sin(a * 22)); q.co.x = math.sin(a) * r; q.co.z = cz + math.cos(a) * r
             hem(bm, .006)
-        edit(o, f); paint(o, lambda p, n: trim if p.y > waist - .012 else low); parts.append(o)
+        edit(o, f); paint(o, lambda p, n: low); parts.append(o)
     # 靴下と靴
     foot = [f for f in bodyF if C(f)[1] < ankY + .14]
     o = make('socks', v, foot)
@@ -352,7 +353,7 @@ def person(kind):
             for x in o.data.color_attributes['AO'].data: x.color = (.95, .95, .95, 1)
     bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
     for o in parts: o.hide_render = False
-    export(kind, parts, J, base0 if fem else None, tv); return parts, J
+    export(kind, parts, J, base0, tv); return parts, J
 
 def face_moves(parts, v, tv):
     """表情ごとの頂点の動き。間引いた後の顔へ、元の面の動きを写す"""
@@ -376,6 +377,7 @@ def face_moves(parts, v, tv):
     return list(D) + ['side'], np.concatenate(out, 1)
 
 def export(kind, parts, J, v0=None, tv=None):
+    ZONE = {'skin': 255, 'eye': 254, 'hair': 40, 'brow': 40, 'top': 80, 'shorts': 120, 'skirt': 120, 'band': 160, 'brim2': 160, 'tail': 200}
     P, N_, C_, SI, SW, I, base = [], [], [], [], [], [], 0
     for o in parts:
         me = o.data; me.calc_loop_triangles(); n = len(me.vertices)
@@ -386,7 +388,7 @@ def export(kind, parts, J, v0=None, tv=None):
         col, ao = me.color_attributes['Col'].data, me.color_attributes['AO'].data
         for i in range(n):
             a = min(1, ao[i].color[0] * 1.08); a = .34 + .66 * a if o.name.split('.')[0] not in ('eye', 'brim2', 'band') else .75 + .25 * a
-            C_.append([min(1, c * a ** .6) for c in col[i].color[:3]] + [1 if o.name.split('.')[0] in ('skin', 'eye') else 0])   # 4つ目は肌の印
+            C_.append([min(1, c * a ** .6) for c in col[i].color[:3]] + [ZONE.get(o.name.split('.')[0], 0) / 255])   # 4つ目は部位の印。相手ごとの色替えに使う
         I += [base + i for t in me.loop_triangles for i in t.vertices]; base += n
     P = np.array(P); lo, hi = P.min(0), P.max(0)
     N_ = np.nan_to_num(np.array(N_))
@@ -395,7 +397,7 @@ def export(kind, parts, J, v0=None, tv=None):
     for S in 'LR':
         s = S.lower(); jn.update({'cla' + S: s + '-clavicle', 'ua' + S: s + '-shoulder', 'fa' + S: s + '-elbow', 'ha' + S: s + '-hand', 'th' + S: s + '-upper-leg', 'ca' + S: s + '-knee', 'ft' + S: s + '-ankle'})
     head = {'v': base, 'i': len(I), 'lo': lo.round(5).tolist(), 'hi': hi.round(5).tolist(), 'bones': BONES, 'joints': [np.round(J[jn[b]], 4).tolist() for b in BONES], 'grip': {S: np.round((J[f'{S.lower()}-finger-3-1'] * .62 + J[f'{S.lower()}-hand'] * .38), 4).tolist() for S in 'LR'}}
-    extra = []
+    extra = []; head['base'] = {k: [round(float(x), 3) for x in c] for k, c in person.base.items()}
     if v0 is not None:
         names, d = face_moves(parts, v0, tv); ids = np.nonzero(np.abs(d).max((0, 2)) > 5e-5)[0]; d = d[:, ids]; sc_ = float(np.abs(d).max())
         head['faces'] = names; head['fn'] = len(ids); head['fs'] = sc_; extra = [ids.astype('<u2'), np.round(d / sc_ * 32767).astype('<i2')]; print('face', len(ids), {k: round(float(np.abs(x).max() * 1000), 1) for k, x in zip(names, d)}, 'mm')

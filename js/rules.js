@@ -1,6 +1,7 @@
 import { CFG } from './config.js';
+import { OPPONENTS, DAILY } from './opponents.js';
 
-export const speedOf = n => Math.min(CFG.speedMax, CFG.speedStart + CFG.speedStep * Math.floor(n / CFG.speedEvery));
+export const speedOf = (n, opp = OPPONENTS[0]) => Math.min(opp.max, opp.speed + CFG.speedStep * Math.floor(n / CFG.speedEvery));
 
 // コースのくじ。-1が外（画面の左）、1が真ん中（画面の右）
 export function drawSide(past, rnd = Math.random) {
@@ -44,18 +45,56 @@ export function doubtAfter(doubt, streak, res) {
     : { miss: CFG.doubtMiss, float: CFG.doubtFloat, returned: CFG.doubtReturned, passed: CFG.doubtPassed }[res];
   return Math.max(0, Math.min(CFG.doubtFull, doubt + d));
 }
-export const newMatch = () => ({ me: 0, her: 0, game: 0, won: 0, doubt: 0, streak: 0, tell: true, goneAt: 0 });
+export const newMatch = (opp = OPPONENTS[0]) => ({ opp, habit: opp.habit, me: 0, her: 0, game: 0, won: 0, doubt: 0, streak: 0, tell: true, goneAt: 0 });
 // 1本の結果を点に入れる。ゲームが終わったら 'break' か 'held' を返す
 export function score(m, res) {
   if (res === 'ace') { m.me++; m.streak++; } else { m.her++; m.streak = 0; }
   if (m.tell) m.doubt = doubtAfter(m.doubt, m.streak, res);
   return m.me >= CFG.points ? 'break' : m.her >= CFG.points ? 'held' : '';
 }
-// 次のゲームへ。疑われきっていたら、癖を直してくる
+// 勝敗。自分は need ゲーム、相手は残りを取れば勝ち
+export const herNeed = opp => CFG.games - opp.need + 1;
+export const verdict = m => m.won >= m.opp.need ? 'win' : m.game - m.won >= herNeed(m.opp) ? 'lose' : '';
+// 次のゲームへ。疑われきっていたら癖を直してくる。別の癖が出る相手もいる
 export function nextGame(m) {
   if (m.me >= CFG.points) m.won++;
   m.game++; m.me = m.her = 0;
-  if (m.game < CFG.games && m.tell && m.doubt >= CFG.doubtFull) { m.tell = false; m.goneAt = m.game + 1; }
-  return m.game < CFG.games;
+  if (verdict(m)) return false;
+  if (m.tell && m.doubt >= CFG.doubtFull) {
+    m.goneAt = m.game + 1; const next = m.opp.spare;
+    if (next && m.habit !== next) { m.habit = next; m.doubt = 0; } else m.tell = false;
+  }
+  return true;
 }
 export const pointName = n => ['0', '15', '30', '40'][Math.min(3, n)];
+
+// この1本で見せるしぐさ。habit は読める癖、noise はコースと関係のないしぐさ
+export function cuesFor(m, side, rnd = Math.random) {
+  const c = { toss: 0, bounce: 0, grip: 0, mouth: 0, glance: 0 }, o = m.opp, a = rnd(), b = rnd();
+  if (m.tell) {
+    if (m.habit === 'double') { // 3回つけば外。ただし口も結べば真ん中
+      if (side < 0) c.bounce = 1; else if (a < .5) c.bounce = c.mouth = 1;
+    } else {
+      let on = side === (m.habit === 'bounce' ? 1 : -1) && a < o.rate;
+      if (o.fake && m.habit === o.habit && m.me === CFG.points - 1) on = side !== -1;   // 大事な点でだけ裏切る
+      c[m.habit] = on ? 1 : 0;
+    }
+  }
+  o.noise.forEach((k, i) => { if (m.habit !== k && (m.habit !== 'double' || (k !== 'bounce' && k !== 'mouth')) && (i ? rnd() : b) < .35) c[k] = 1; });
+  return c;
+}
+// 負けた時に教える、次に見る所
+export const lookAt = habit => habit === 'double' ? 'mouth' : habit;
+
+// 種を決めた乱数。今日のサーバーで、世界中が同じ相手と球になる
+export function seeded(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+export const dayKey = (d = new Date()) => d.toISOString().slice(0, 10);
+export function dailyOpponent(key) {
+  const seed = Number(key.replaceAll('-', '')) * 7919, r = seeded(seed), pick = a => a[Math.floor(r() * a.length)], kinds = ['toss', 'bounce', 'grip', 'mouth', 'glance'];
+  const habit = pick(kinds), rest = kinds.filter(k => k !== habit), model = pick(['server', 'player']);
+  return { name: pick(DAILY.names), model, need: 3, speed: 205, max: 215, rate: .9, habit, spare: '', noise: [pick(rest)], seed, daily: key,
+    look: { skin: pick(DAILY.skin), hair: pick(DAILY.hair), top: pick(DAILY.top), low: pick(DAILY.low), band: pick(DAILY.band), drop: [[], ['band'], ['tail']][Math.floor(r() * 3)] }, racket: pick(DAILY.racket) };
+}

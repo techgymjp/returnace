@@ -31,11 +31,11 @@ add(c, clap[2], 0, 1); add(c, pitch(clap[0], 1.06), .1, .6); save('clap', hall(c
 n = int(1.9 * R); v = np.zeros(n); t = np.arange(n) / R
 for i, k in enumerate((.84, .93, 1.0, 1.1, 1.2)): add(v, pitch(aah[i % 2], k), .03 * i, 1)
 save('ooh', hall(v, .25) * np.clip((1.9 - t) / .8, 0, 1))
-# ざわめき：拍手のあとの話し声を重ねて輪にする。前後に余りを付け、つなぎ目は再生側で外す
-def quiet(x, N=2048):  # 録音の地の雑音を引き、話し声だけを残す
-    w = np.hanning(N); h = N // 4; X = np.array([np.fft.rfft(x[i:i + N] * w) for i in range(0, len(x) - N, h)]); A = np.abs(X); f = np.percentile(A, 30, axis=0); X *= np.clip((A - 2.0 * f) / (A + 1e-9), .03, 1); y = np.zeros(len(x))
-    for i, Z in enumerate(X): y[i * h:i * h + N] += np.fft.irfft(Z) * w
+# 会場の空気：大勢の声を細かく崩し、言葉にも一人の声にも聞こえない低い響きだけを残す。輪にする（前後の余りは再生側で外す）
+def wash(x, n, N=int(.9 * R)):  # 音色だけを取り、並びと位相を捨てる
+    w = np.hanning(N); h = N // 4; y = np.zeros(n); A = np.mean([np.abs(np.fft.rfft(x[i:i + N] * w)) for i in range(0, len(x) - N, h)], axis=0); A = np.convolve(A, np.ones(60) / 60, 'same')
+    for i in range(0, n, h): y[(np.arange(N) + i) % n] += np.fft.irfft(A * np.exp(2j * np.pi * rng.random(len(A))), N) * w
     return y
-q = unit(quiet(band(cut(a1, 11.2, 17.1, .5, .5), 180, 3800))); n = int(8 * R); m = np.zeros(n)
-for i in range(4): y = pitch(q, (.84, .93, 1.0, 1.1)[i]); m[(np.arange(len(y)) + int(rng.uniform(0, n))) % n] += y
-save('murmur', np.r_[m[-R // 2:], m, m[:R // 2]], .7)
+n = int(8 * R)
+m = unit(wash(cut(a1, 11.2, 17.1, .1, .1), n)); f = np.fft.rfftfreq(n, 1 / R); m = np.fft.irfft(np.fft.rfft(m) / (1 + (f / 420) ** 4) * (f > 70), n)
+save('murmur', np.r_[m[-R // 2:], m, m[:R // 2]], .5)

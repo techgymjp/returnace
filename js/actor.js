@@ -16,15 +16,29 @@ function parse(buf) {
   let o = 4 + n; const take = (T, k) => { const a = new T(buf.slice(o, o + k * T.BYTES_PER_ELEMENT)); o += k * T.BYTES_PER_ELEMENT; return a; };
   const p = take(Uint16Array, h.v * 3), nr = take(Int8Array, h.v * 4), c = take(Uint8Array, h.v * 4), si = take(Uint8Array, h.v * 4), sw = take(Uint8Array, h.v * 4), ix = take(Uint16Array, h.i);
   const pos = new Float32Array(p.length); for (let i = 0; i < p.length; i++) { const k = i % 3; pos[i] = h.lo[k] + p[i] / 65535 * (h.hi[k] - h.lo[k]); }
-  const lin = new Uint16Array(c.length); for (let i = 0; i < c.length; i++) lin[i] = i % 4 === 3 ? c[i] * 257 : Math.round((c[i] / 255) ** 2.2 * 65535);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nr, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(lin, 4, true));
+    const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nr, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(tint(c, h), 4, true));
   g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4, true)); g.setIndex(new THREE.BufferAttribute(ix, 1));
   if (h.faces) { // 表情
     const id = take(Uint16Array, h.fn), d = take(Int16Array, h.fn * 3 * h.faces.length);
     g.morphTargetsRelative = true; g.morphAttributes.position = h.faces.map((_, f) => { const a = new Float32Array(h.v * 3); for (let i = 0; i < h.fn; i++) for (let k = 0; k < 3; k++) a[id[i] * 3 + k] = d[(f * h.fn + i) * 3 + k] / 32767 * h.fs; return new THREE.BufferAttribute(a, 3); });
   }
-  return { g, h };
+  return { g, h, c };
+}
+const ZONE = { 40: 'hair', 80: 'top', 120: 'low', 160: 'band', 200: 'hair', 255: 'skin' };
+// 部位ごとに色を替える。影の濃淡は残す
+function tint(c, h, look = {}) {
+  const k = {}, lin = new Uint16Array(c.length);
+  for (const z in ZONE) { const n = look[ZONE[z]], b = h.base[ZONE[z]]; k[z] = n ? [0, 1, 2].map(i => parseInt(n.slice(i * 2, i * 2 + 2), 16) / 255 / b[i]) : null; }
+  for (let i = 0; i < c.length; i += 4) { const z = c[i + 3], q = k[z]; for (let j = 0; j < 3; j++) lin[i + j] = Math.round(Math.min(1, c[i + j] / 255 * (q ? q[j] : 1)) ** 2.2 * 65535); lin[i + 3] = z >= 250 ? 65535 : 0; }
+  return lin;
+}
+// 同じ体から、色や持ち物の違う別の人を作る
+export function variant({ g, h, c }, look) {
+  const v = new THREE.BufferGeometry(), a = g.index.array, off = new Set((look.drop || []).map(d => ({ band: 160, tail: 200 })[d]));
+  for (const k in g.attributes) v.setAttribute(k, g.attributes[k]); v.setAttribute('color', new THREE.BufferAttribute(tint(c, h, look), 4, true)); v.morphAttributes = g.morphAttributes; v.morphTargetsRelative = true;
+  if (off.size) { const out = []; for (let i = 0; i < a.length; i += 3) if (!off.has(c[a[i] * 4 + 3])) out.push(a[i], a[i + 1], a[i + 2]); v.setIndex(out); } else v.setIndex(g.index);
+  return { g: v, h, c };
 }
 
 // 胸から上だけの形。表情の小窓に使う
@@ -58,6 +72,7 @@ function frame(dir, side, out) { e1.copy(dir).normalize(); e3.crossVectors(e1, s
 const T = { a: V(), b: V(), c: V(), d: V(), e: V(), h: V(), s: V(), w: V(), hinge: V() }, UP = new THREE.Vector3(0, 1, 0);
 
 export class Actor {
+  dispose() { this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.mesh.skeleton.dispose(); this.root.removeFromParent(); this.racket.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); } }); }
   constructor({ g, h }, racket) {
     this.faces = h.faces || [];
     this.root = new THREE.Group();
@@ -84,7 +99,7 @@ export class Actor {
       const sg = S === 'L' ? 1 : -1, across = new THREE.Vector3(0, 0, 1), f0 = lo.clone().normalize(), g0 = across.addScaledVector(f0, .65).normalize(); // 握りは手のひらを斜めに通る
       this.limb[S] = { l1: up.length(), l2: lo.length(), q1: arm(up, back), q2: arm(lo, back), t1: th.length(), t2: sh.length(), k1: arm(th, hz), k2: arm(sh, hz), hand: frame(g0, f0, Q()).invert(), sg };
     }
-    this.look = V(); this.p = { hip: V(), up: V(), yaw: 0, hipYaw: 0, hR: V(), hL: V(), rd: V(), fR: V(), fL: V(), pR: new THREE.Vector3(-.7, -.6, -.6), pL: new THREE.Vector3(.7, -.6, -.6), gripL: 0 };
+    this.twirl = 0; this.look = V(); this.p = { hip: V(), up: V(), yaw: 0, hipYaw: 0, hR: V(), hL: V(), rd: V(), fR: V(), fL: V(), pR: new THREE.Vector3(-.7, -.6, -.6), pL: new THREE.Vector3(.7, -.6, -.6), gripL: 0 };
     this.tail = new THREE.Vector3(0, -1, 0); this.tv = V(); this.handL = V(); this.handR = V(); this.lookQ = Q(); this.ankle = R[ix.ftL].y;
   }
   set(b, pos, q) { const o = this.bones[this.ix[b]]; o.position.copy(pos); o.quaternion.copy(q); }
@@ -143,7 +158,7 @@ export class Actor {
     // ラケットは、実際の手のひらの位置に付ける
     t.a.subVectors(this.handR, B[ix.haR].position); const wl = t.a.length(); t.b.subVectors(B[ix.haR].position, B[ix.faR].position).normalize();
     this.racket.position.copy(this.handR); t.a.copy(p.rd).normalize(); t.c.subVectors(this.handR, B[ix.faR].position).normalize(); t.c.addScaledVector(t.a, -t.c.dot(t.a)); if (t.c.lengthSq() < .001) t.c.set(1, 0, 0); t.c.normalize();
-    t.d.copy(p.face || t.c); t.d.addScaledVector(t.a, -t.d.dot(t.a)).normalize(); t.e.crossVectors(t.a, t.d); m1.makeBasis(t.e, t.a, t.d); this.racket.quaternion.setFromRotationMatrix(m1);
+    t.d.copy(p.face || t.c); t.d.addScaledVector(t.a, -t.d.dot(t.a)).normalize(); t.e.crossVectors(t.a, t.d); m1.makeBasis(t.e, t.a, t.d); this.racket.quaternion.setFromRotationMatrix(m1); if (this.twirl) this.racket.quaternion.multiply(qb.setFromAxisAngle(UP, this.twirl));
     // 足
     for (const S of ['R', 'L']) {
       const L = this.limb[S], f = S === 'R' ? p.fR : p.fL; this.chain('pelvis', 'th' + S, qp); t.s.copy(B[ix['th' + S]].position); t.w.copy(f); t.w.y = Math.max(t.w.y, 0) + this.ankle;

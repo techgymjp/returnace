@@ -132,5 +132,12 @@ export async function build(canvas) {
     r.render(scene, cam); if (!at) return;
     hcam.right = canvas.clientWidth; hcam.top = canvas.clientHeight; hcam.updateProjectionMatrix(); disc.position.set(at.x, canvas.clientHeight - at.y, 0); disc.scale.setScalar(at.d); r.autoClear = false; r.render(hud, hcam); r.autoClear = true;
   }
-  return { r, faceScene: fs, drawFace, scene, cam, ball, trail, ballShadow, bodyShadow, myShadow, shade, pace, render };
+  // 画面を分けて描く。rect は左上からの位置と大きさ
+  function half(rect, at) {
+    const y = canvas.clientHeight - rect.y - rect.h; r.setScissorTest(true); r.setViewport(rect.x, y, rect.w, rect.h); r.setScissor(rect.x, y, rect.w, rect.h);
+    cam.aspect = rect.w / rect.h; cam.updateProjectionMatrix(); r.render(scene, cam);
+    hcam.right = rect.w; hcam.top = rect.h; hcam.updateProjectionMatrix(); disc.position.set(at.x, rect.h - at.y, 0); disc.scale.setScalar(at.d); r.autoClear = false; r.render(hud, hcam); r.autoClear = true;
+  }
+  const whole = () => { r.setScissorTest(false); r.setViewport(0, 0, canvas.clientWidth, canvas.clientHeight); cam.aspect = canvas.clientWidth / canvas.clientHeight; cam.updateProjectionMatrix(); };
+  return { r, half, whole, faceScene: fs, fcam, drawFace, scene, cam, ball, trail, ballShadow, bodyShadow, myShadow, shade, pace, render };
 }

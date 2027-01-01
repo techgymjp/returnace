@@ -9,6 +9,7 @@ const S = { // 打つ人。正面がプラスz、右手はマイナスx
   ready:   [0,.90,0,     0,.20,  -.25,-.2,  -.13,1.06,.44,  .10,1.05,.46,  .35,.6,.7,     -.2,0,-.16,  .16,0,.18,  -.8,-.7,-.2],
   bounce:  [0,.86,.02,   .03,.40, -.45,-.4,  -.25,.92,.34,  .17,.86,.52,   -.1,.15,1,     -.18,0,-.22, .12,0,.2,   -.8,-.6,-.4],
   up:      [0,.88,.02,   .03,.34, -.45,-.4,  -.25,.94,.34,  .17,1.0,.52,   -.1,.15,1,     -.18,0,-.22, .12,0,.2,   -.8,-.6,-.4],
+  hold:    [0,.88,.01,   .03,.30, -.35,-.3,  -.10,1.08,.40,  .06,1.10,.44,  .15,1,.55,     -.18,0,-.22, .12,0,.2,   -.9,-.5,-.3],
   rock:    [0,.90,.10,   .02,.16, -.60,-.5,  -.16,.96,.44,  .10,.98,.50,   -.05,.1,1,     -.16,.07,-.24, .11,0,.2, -.8,-.5,-.5],
   load:    [0,.90,-.06,  0,.12,  -.85,-.7,  -.38,.82,.10,   .17,.98,.42,   -.25,-.75,.45, -.16,0,-.24, .11,.05,.2, -.8,-.4,-.6],
   release: [.01,.90,.06, .03,0,  -1.15,-.85, -.60,.98,-.30, .20,1.80,.38,  -.55,-.1,-.75, -.15,0,-.24, .10,0,.2,   -.7,-.2,-.7],
@@ -53,28 +54,36 @@ function stride(p, phase, k) {
   p.fR.x += s * .30 * k; p.fL.x -= s * .30 * k; p.fR.y += Math.max(0, c) * .17 * a; p.fL.y += Math.max(0, -c) * .17 * a; p.hip.y += (Math.abs(s) * -.03) * a; p.up.x += k * .10;
 }
 
-const B = CFG.bounceTime, T0 = CFG.tossTime, B0 = -T0 - .62 - CFG.bounces * B;
-export const START = B0 - .35;
-export const bounceTimes = Array.from({ length: CFG.bounces }, (_, i) => B0 + (i + .5) * B);
-const KEYS = [[START, 'ready'], [B0, 'bounce']];
-for (let i = 0; i < CFG.bounces; i++) KEYS.push([B0 + (i + .5) * B, 'up'], [B0 + (i + 1) * B, 'bounce']);
-// 足、腰、胸、腕、ラケットの順に動き出し、最後の0.1秒で一気に振る
-KEYS.push([-T0 - .46, 'rock'], [-T0 - .22, 'load'], [-T0, 'release'], [-.72, 'rise'], [-.38, 'trophy'], [-.20, 'drive'], [-.105, 'drop'], [-.045, 'snap'], [0, 'contact'], [.05, 'pron'], [.2, 'follow'], [.34, 'wrap'], [.62, 'step'], [1, 'after']);
+// 打つまでの段取り。つく回数と、握り直す間の長さで変わる
+const B = CFG.bounceTime, T0 = CFG.tossTime, E0 = -T0 - .62;
+export function makePlan(cues = {}, pause = 0) {
+  const n = CFG.bounces + (cues.bounce ? 1 : 0), from = E0 - pause - n * B, keys = [[from - .35, 'ready'], [from, 'bounce']];
+  for (let i = 0; i < n; i++) keys.push([from + (i + .5) * B, 'up'], [from + (i + 1) * B, 'bounce']);
+  if (pause) keys.push([E0 - pause + .22, 'hold'], [E0 - .04, 'hold']);
+  // 足、腰、胸、腕、ラケットの順に動き出し、最後の0.1秒で一気に振る
+  keys.push([-T0 - .46, 'rock'], [-T0 - .22, 'load'], [-T0, 'release'], [-.72, 'rise'], [-.38, 'trophy'], [-.20, 'drive'], [-.105, 'drop'], [-.045, 'snap'], [0, 'contact'], [.05, 'pron'], [.2, 'follow'], [.34, 'wrap'], [.62, 'step'], [1, 'after']);
+  return { cues, n, from, pause, keys, start: from - .35, times: Array.from({ length: n }, (_, i) => from + (i + .5) * B), c0: E0 - pause, c1: E0 };
+}
+const inside = (p, t) => p.pause && t > p.c0 && t < p.c1 + .05 ? (t - p.c0) / (p.c1 + .05 - p.c0) : 0;   // しぐさの間の進み 0〜1
 
 export class Server extends Actor {
-  constructor(model) { super(model, racketMesh(0xd9563c, 0xe9e6df)); this.hand = new THREE.Vector3(); this.reset(); }
+  constructor(model, color = 0xd9563c) { super(model, racketMesh(color, 0xe9e6df)); this.plan = makePlan(); this.hand = new THREE.Vector3(); this.reset(); }
   reset() { this.root.position.set(CFG.serverX, 0, CFG.serverZ); this.run = 0; this.swing = 0; this.aside = 0; }
   update(t, tx, ball, clock, dt) {
-    curve(S, KEYS, t, A); apply(this, A, clock);
+    const pl = this.plan, q = inside(pl, t), c = pl.cues; curve(S, pl.keys, t, A); apply(this, A, clock);
     const p = this.p, w = Math.max(0, 1 - Math.abs(t) / .13);
     p.hR.x += tx * w; p.up.x += tx * .22 * w; this.look.copy(ball); if (this.aside) this.look.set(CFG.faceX * 2, 1.9, CFG.faceZ - 4);
+    // 癖のしぐさ：握り直し（ラケットを2回まわす）、目をやる、口を結ぶ
+    this.twirl = c.grip && q ? sm((q - .1) / .8) * Math.PI * 4 : 0; if (this.twirl) { p.hR.y += Math.sin(q * 25) * .025; p.hL.copy(p.hR).addScaledVector(p.rd, .14); }
+    if (c.glance && q > .12 && q < .8) this.look.set(-7, 1.0, 8);
+    if (!this.still) this.feel({ press: c.mouth && t < -.2 ? 1 : 0 }, dt, clock);
     if (this.run) stride(p, clock * 12, this.run);
     if (this.swing) { p.hR.x += this.swing * .5; p.hR.z += .2 * this.swing; p.yaw += this.swing * .9; }
     this.solve(dt); this.hand.copy(this.handL).add(this.root.position); this.hand.y += .035; this.hand.z += .05; if (t < -T0) this.hand.y -= .03;
   }
   ball(t, tx, out) { // 打つ前の球の位置
-    const h = this.hand;
-    if (t < B0 || (t >= B0 + CFG.bounces * B && t < -T0)) return out.copy(h);
+    const h = this.hand, B0 = this.plan.from;
+    if (t < B0 || (t >= B0 + this.plan.n * B && t < -T0)) return out.copy(h);
     if (t < -T0) { const u = ((t - B0) % B) / B, k = u < .5 ? 1 - (u * 2) ** 1.6 : 1 - (2 - u * 2) ** 1.6; return out.set(h.x + .02, .035 + Math.max(0, k) * (h.y - .035), h.z + .04); }
     const s = t + T0, r = this.root.position, x0 = r.x + .20, y0 = 1.86, z0 = r.z + .42, x1 = CFG.serverX + tx, vy = (CFG.contactY - y0 + 4.905 * T0 * T0) / T0;
     return out.set(x0 + (x1 - x0) * s / T0, y0 + vy * s - 4.905 * s * s, z0 + (CFG.contactZ - z0) * s / T0);
@@ -85,7 +94,8 @@ export class Server extends Actor {
 export class Face extends Actor {
   constructor(model) { super(model, new THREE.Group()); this.kick = null; }
   // m: 点と疑い。kick: 直前の1本への反応 {type, t}
-  update(m, clock, dt) {
+  // cue: 打つ前のしぐさ {plan, t}
+  update(m, clock, dt, cue) {
     const k = m.doubt / CFG.doubtFull, up = (a, b) => Math.max(0, Math.min(1, (k - a) / (b - a))), q = this.kick; let want, roll = 0, away = 0;
     if (!m.tell) want = { alarm: .45, relief: .45 };                       // 直した後は、余裕の顔
     else want = { doubt: up(.12, .5) * (1 - up(.6, .95) * .6), alarm: up(.55, .95) };
@@ -93,11 +103,13 @@ export class Face extends Actor {
     if (q && (q.t += dt) < 1.9) {
       if (q.type === 'relief') { want = { relief: 1 }; roll = -.04; }
       if (q.type === 'doubt' && q.t < 1.7) { want.doubt = Math.max(.75, want.doubt); roll = .24; }
-      if (q.type === 'team' && q.t > .25) { away = 1; want.alarm = Math.max(.6, want.alarm); want.side = -.8; roll = .05; }
+      if (q.type === 'team' && q.t > .25) { away = 1; want.alarm = Math.max(.6, want.alarm); want.side = .8; roll = .05; }
     }
+    let eye = 0; if (cue && cue.t < 0) { const c = cue.plan.cues, q = inside(cue.plan, cue.t); if (c.mouth) want = { ...want, press: 1, relief: 0 }; if (c.glance && q > .12 && q < .8) eye = 1; }
+    if (eye) want.side = -1;
     this.feel(want, dt, clock); this.roll += (roll - this.roll) * Math.min(1, dt * 5);
     A.set(S.ready); A[4] = .06; A[5] = A[6] = -.18; A[8] = .9; A[11] = .9; apply(this, A, clock); this.gaze ||= new THREE.Vector3(0, 1.6, 4);
-    this.gaze.lerp(away ? tmp.set(CFG.faceX, CFG.faceY, CFG.faceZ) : tmp.set(Math.sin(clock * .7) * .12, 1.6 + Math.sin(clock * .43) * .06, 4), Math.min(1, dt * 6)); this.look.copy(this.gaze); this.solve(dt);
+    this.gaze.lerp(eye ? tmp.set(-4, 1.35, 5) : away ? tmp.set(CFG.faceX, CFG.faceY, CFG.faceZ) : tmp.set(Math.sin(clock * .7) * .12, 1.6 + Math.sin(clock * .43) * .06, 4), Math.min(1, dt * (eye ? 12 : 6))); this.look.copy(this.gaze); this.solve(dt);
   }
 }
 const tmp = new THREE.Vector3();

@@ -4,8 +4,8 @@ export const CFG = {
   hashtag: '#techgym',
 
   // 1回の遊び
-  games: 5, points: 4,     // 4点先取のゲームを5つ。自分の点になるのはリターンエースだけ
-  speedStart: 120, speedStep: 10, speedEvery: 3, speedMax: 200,
+  games: 5, points: 4,     // 4点先取のゲームを最大5つ。自分の点になるのはリターンエースだけ
+  speedStep: 5, speedEvery: 3,   // 速さの始まりと上限は相手ごと（js/opponents.js）
   maxSameSide: 3,          // 同じコースが続いてよい本数
   resultTime: 2.0,         // 結果を見せてから次の1本まで
   gameTime: 1.6,           // ゲームが終わった時に足す時間
@@ -19,22 +19,22 @@ export const CFG = {
   bounces: 2, bounceTime: 0.42,
   tossTime: 1.0,           // トスが手を離れてから打つまで
   tossShift: 0.45,         // 癖：外へ打つ時だけ、外側に上がる。打つ位置でのずれ。頂点では約0.26（頭1つ分）
-  tellRate: 1.0,           // 癖が出る割合（10本中10本）
+  pause: 0.6,              // 握り直しや目配せを見せる間。その癖がない相手でも、ありそうな相手には入れる
 
   // 離す（打つ瞬間からのずれ）
   holdMin: 0.25,           // 打つ瞬間より、これ以上前から押していれば「構えた」
   releaseEarly: -0.12, releaseLate: 0.20,
   delayNoHold: 0.25, delayEarly: 0.12, delayLate: 0.12, // 動き出しの遅れ
-  slowmo: 0.8,             // 離す時が合った時の、球の見え方
+  slowmo: 1,               // 離す時が合った時の、球の見え方。1で実際の速さのまま
 
   // はじく
   flickOpen: -0.08,        // 受付の始まり。終わりは球が届く時
   flickPx: 22, flickDx: 14,// はじいたと見なす距離
   flickFinish: 0.09,       // 強さを測り終えるまで
   flickFast: 1.5,          // 最強と見なす速さ（px/ミリ秒）
-  moveTime: 0.34,          // はじいてから、打てる所へ着くまで
+  moveTime: 0.28,          // はじいてから、打てる所へ着くまで
   floatGrace: 0.10,        // 間に合わなくても、当たって浮く幅
-  readTime: 0.36,          // これより早ければ「読んでいた」。相手は一歩も動けない
+  readTime: 0.27,          // これより早ければ「読んでいた」。相手は一歩も動けない
   okTime: 0.50,            // これより遅いと浮く
   powerMin: 0.2, powerAce: 0.35, powerKey: 0.8,
 
@@ -49,8 +49,8 @@ export const CFG = {
   serverX: 0.5, serverZ: -11.95, contactY: 2.78, contactZ: -11.55,
   hitZ: 12.4, eyeX: -2.9, playerZ: 12.95, reach: 0.92,   // reach: 体の中心から球を打つ所まで
   camZ: 18.0, camY: 2.15, camSide: -0.5,                  // 返す人の後ろのカメラ
-  faceX: -6, faceY: 2.4, faceZ: 5,                        // 相手が助けを求めて見る、陣営の方向
-  fovWait: 29, fovHold: 15.5, fovHit: 50,
+  faceX: 6, faceY: 2.4, faceZ: 5,                        // 相手が助けを求めて見る、陣営の方向
+  fovWait: 21, fovHold: 15.5, fovHit: 50,
   wide: { x: -3.55, z: 5.5 }, middle: { x: -0.4, z: 5.8 },
 
   // 軽さ
