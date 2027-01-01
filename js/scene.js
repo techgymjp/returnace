@@ -124,8 +124,8 @@ export async function build(canvas) {
     if (++n === 45) { if (sum / n > CFG.slowFrame) { if (dpr > 1) { dpr = Math.max(1, dpr - .25); resize(); } else if (sun.castShadow) sun.castShadow = false; } sum = n = 0; }
   }
   // 表情の小窓。小さな絵に描いてから、画面の端へ丸く貼る
-  const faceT = new THREE.WebGLRenderTarget(224, 224, { samples: 4, type: THREE.HalfFloatType }), fs = new THREE.Scene(), fcam = new THREE.PerspectiveCamera(19, 1, .2, 9), hud = new THREE.Scene(), hcam = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1);
-  fs.background = new THREE.Color(0x2b4652); fs.add(new THREE.HemisphereLight(0xe6edf5, 0xa98a76, 2.6)); const key = new THREE.DirectionalLight(0xffe8cb, 2.7); key.position.set(-2, 2.6, 3.4); fs.add(key); fcam.position.set(.10, 1.60, 1.42); fcam.lookAt(0, 1.535, 0);
+  const faceT = new THREE.WebGLRenderTarget(224, 224, { samples: 4, type: THREE.HalfFloatType }), fs = new THREE.Scene(), fcam = new THREE.PerspectiveCamera(13.4, 1, .2, 9), hud = new THREE.Scene(), hcam = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1);
+  fs.background = new THREE.Color(0x2b4652); fs.add(new THREE.HemisphereLight(0xe6edf5, 0xa98a76, 2.6)); const key = new THREE.DirectionalLight(0xffe8cb, 2.7); key.position.set(-2, 2.6, 3.4); fs.add(key); fcam.position.set(.10, 1.60, 1.42); fcam.lookAt(0, 1.598, 0);
   const disc = new THREE.Mesh(new THREE.CircleGeometry(.5, 48), new THREE.MeshBasicMaterial({ map: faceT.texture, depthTest: false, depthWrite: false })); hud.add(disc);
   function drawFace() { r.setRenderTarget(faceT); r.render(fs, fcam); r.setRenderTarget(null); }
   function render(at) {

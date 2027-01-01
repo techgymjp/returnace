@@ -93,25 +93,52 @@ export class Server extends Actor {
 // 表情の小窓に映る、胸から上の相手
 export class Face extends Actor {
   constructor(model) { super(model, new THREE.Group()); this.kick = null; }
-  // m: 点と疑い。kick: 直前の1本への反応 {type, t}
-  // cue: 打つ前のしぐさ {plan, t}
+  // m: 点と疑い。kick: 直前の1本への反応 {type, t}。cue: 今の1本 {plan, t}
   update(m, clock, dt, cue) {
-    const k = m.doubt / CFG.doubtFull, up = (a, b) => Math.max(0, Math.min(1, (k - a) / (b - a))), q = this.kick; let want, roll = 0, away = 0;
-    if (!m.tell) want = { alarm: .45, relief: .45 };                       // 直した後は、余裕の顔
-    else want = { doubt: up(.12, .5) * (1 - up(.6, .95) * .6), alarm: up(.55, .95) };
-    roll = m.tell ? .17 * up(.15, .5) : 0;
-    if (q && (q.t += dt) < 1.9) {
-      if (q.type === 'relief') { want = { relief: 1 }; roll = -.04; }
-      if (q.type === 'doubt' && q.t < 1.7) { want.doubt = Math.max(.75, want.doubt); roll = .24; }
-      if (q.type === 'team' && q.t > .25) { away = 1; want.alarm = Math.max(.6, want.alarm); want.side = .8; roll = .05; }
+    const k = m.doubt / CFG.doubtFull, up = (a, b) => Math.max(0, Math.min(1, (k - a) / (b - a))), q = this.kick, w = {}; let roll = 0, away = 0, eye = 0;
+    const add = (o, n) => { if (n > 0) for (const f in o) w[f] = (w[f] || 0) + o[f] * n; };
+    const span = (t, a, b, c, d) => sm((t - a) / (b - a)) * (1 - sm((t - c) / (d - c)));   // a〜bで立ち上がり、c〜dで消える
+    // ふだんの気持ち
+    if (!m.tell) add(FEEL.sure, 1);                       // 癖を直した後は、余裕の顔
+    else { add(FEEL.doubt, up(.12, .5) * (1 - up(.6, .95) * .6)); add(FEEL.alarm, up(.55, .95)); roll = .17 * up(.15, .5); add(FEEL.calm, 1 - up(.1, .4)); }
+    // 直前の1本への反応。驚いてから、思いが顔に出るまで少し遅れる
+    if (q && (q.t += dt) < 2.2) {
+      const t = q.t, keep = 1 - span(t, -.3, 0, 1.5, 2.1); for (const f in w) w[f] *= keep;
+      if (q.lost) add(FEEL.shock, span(t, -.3, -.12, .15, .55));
+      if (q.type === 'relief') { add(FEEL.breathe, span(t, -.1, .15, .45, .9)); add(FEEL.smile, span(t, .2, .6, 1.5, 2.1)); roll = -.05; }
+      else if (q.type === 'doubt') { add(FEEL.doubt, span(t, .15, .5, 1.6, 2.1) * 1.05); roll = .24; }
+      else if (q.type === 'team') { add(FEEL.alarm, span(t, .15, .45, 1.6, 2.1)); if (t > .35 && t < 1.8) { away = 1; w.side = .8; } roll = .05; }
+      else if (q.lost) add(FEEL.sore, span(t, .1, .5, 1.3, 2));
+      else { add(FEEL.breathe, span(t, -.1, .15, .4, .8)); add(FEEL.smile, span(t, .15, .5, 1.1, 1.9) * .6); }
     }
-    let eye = 0; if (cue && cue.t < 0) { const c = cue.plan.cues, q = inside(cue.plan, cue.t); if (c.mouth) want = { ...want, press: 1, relief: 0 }; if (c.glance && q > .12 && q < .8) eye = 1; }
-    if (eye) want.side = -1;
-    this.feel(want, dt, clock); this.roll += (roll - this.roll) * Math.min(1, dt * 5);
+    if (cue) {
+      const t = cue.t, c = cue.plan.cues;
+      if (t < 0) { // 打つ前のしぐさ（癖の印）
+        const p = inside(cue.plan, t); if (c.mouth) { w.press = 1; w.smile = w.frown = w.open = w.breath = 0; } if (c.glance && p > .12 && p < .8) { eye = 1; w.side = -1; }
+      }
+      add(FEEL.effort, span(t, -.12, -.02, .12, .5));     // 打つ瞬間は、だれでも力む
+    }
+    // 息と、目の細かい動き
+    w.breath = (w.breath || 0) + .16 * Math.max(0, Math.sin(clock * 2.1)) * (w.press ? 0 : 1);
+    if (clock > (this.dart || 0)) { this.dart = clock + .5 + Math.random() * 1.9; this.dx = (Math.random() - .5) * .34; }
+    if (!eye && !away) w.side = (w.side || 0) + (this.dx || 0);
+    this.feel(w, dt, clock); this.roll += (roll - this.roll) * Math.min(1, dt * 5);
     A.set(S.ready); A[4] = .06; A[5] = A[6] = -.18; A[8] = .9; A[11] = .9; apply(this, A, clock); this.gaze ||= new THREE.Vector3(0, 1.6, 4);
     this.gaze.lerp(eye ? tmp.set(-4, 1.35, 5) : away ? tmp.set(CFG.faceX, CFG.faceY, CFG.faceZ) : tmp.set(Math.sin(clock * .7) * .12, 1.6 + Math.sin(clock * .43) * .06, 4), Math.min(1, dt * (eye ? 12 : 6))); this.look.copy(this.gaze); this.solve(dt);
   }
 }
+// 気持ちごとの、顔の各部分の動き。左右を少しずらして、作り物らしさを消す
+const FEEL = {
+  calm: { browDn: .12, squint: .10 },
+  sure: { smile: .34, browL: .3, browR: .12, squint: .28 },
+  doubt: { browDn: .5, browR: .75, squint: .6, frown: .34 },
+  alarm: { browDn: 1.0, browIn: .25, squint: .45, grit: .28, frown: .35 },
+  shock: { browIn: .55, browL: .7, browR: .75, wide: 1, open: .34 },
+  sore: { browDn: .7, browIn: .5, squint: .5, frown: .65 },
+  smile: { smile: .8, browL: .28, browR: .22, squint: .18 },
+  breathe: { breath: .9, browIn: .35, open: .10 },
+  effort: { browDn: 1, squint: .8, grit: .55, frown: .6 },
+};
 const tmp = new THREE.Vector3();
 
 const mixTo = (o, P, k) => { for (let j = 0; j < KEYN; j++) o[j] += (P[j] - o[j]) * k; };

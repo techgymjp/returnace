@@ -22,8 +22,23 @@ function parse(buf) {
   if (h.faces) { // 表情
     const id = take(Uint16Array, h.fn), d = take(Int16Array, h.fn * 3 * h.faces.length);
     g.morphTargetsRelative = true; g.morphAttributes.position = h.faces.map((_, f) => { const a = new Float32Array(h.v * 3); for (let i = 0; i < h.fn; i++) for (let k = 0; k < 3; k++) a[id[i] * 3 + k] = d[(f * h.fn + i) * 3 + k] / 32767 * h.fs; return new THREE.BufferAttribute(a, 3); });
+    g.morphAttributes.normal = creases(pos, ix, g.morphAttributes.position);
   }
   return { g, h, c };
+}
+// 表情で動いた所の、面の向きの変化。しわや頬の陰影になるので、少し強めにかける
+function creases(pos, ix, moves) {
+  const flat = p => {
+    const n = new Float32Array(p.length);
+    for (let i = 0; i < ix.length; i += 3) {
+      const a = ix[i] * 3, b = ix[i + 1] * 3, c = ix[i + 2] * 3, ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+      const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; for (const q of [a, b, c]) { n[q] += x; n[q + 1] += y; n[q + 2] += z; }
+    }
+    for (let i = 0; i < n.length; i += 3) { const l = Math.hypot(n[i], n[i + 1], n[i + 2]) || 1; n[i] /= l; n[i + 1] /= l; n[i + 2] /= l; }
+    return n;
+  };
+  const base = flat(pos);
+  return moves.map(m => { const p = pos.map((x, i) => x + m.array[i]), n = flat(p); for (let i = 0; i < n.length; i++) n[i] = m.array[i - i % 3] || m.array[i - i % 3 + 1] || m.array[i - i % 3 + 2] ? (n[i] - base[i]) * 1.4 : 0; return new THREE.BufferAttribute(n, 3); });
 }
 const ZONE = { 40: 'hair', 80: 'top', 120: 'low', 160: 'band', 200: 'hair', 255: 'skin' };
 // 部位ごとに色を替える。影の濃淡は残す
@@ -71,6 +86,8 @@ function frame(dir, side, out) { e1.copy(dir).normalize(); e3.crossVectors(e1, s
 
 const T = { a: V(), b: V(), c: V(), d: V(), e: V(), h: V(), s: V(), w: V(), hinge: V() }, UP = new THREE.Vector3(0, 1, 0);
 
+const RATE = { side: 30, wide: 20, squint: 14, browIn: 13, browDn: 12, browL: 13, browR: 11, open: 13, grit: 16, press: 9, smile: 6, frown: 7, breath: 6 };
+
 export class Actor {
   dispose() { this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.mesh.skeleton.dispose(); this.root.removeFromParent(); this.racket.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); } }); }
   constructor({ g, h }, racket) {
@@ -114,11 +131,13 @@ export class Actor {
     t.a.subVectors(t.e, from); this.set(b1, from, frame(t.a, t.hinge, qa).multiply(i1));
     t.a.subVectors(to, t.e); this.set(b2, t.e, frame(t.a, t.hinge, qa).multiply(i2));
   }
-  // 表情。want: {doubt, alarm, relief, side}。まばたきは自分でする
+  // 表情。want: 顔の部分ごとの動き。目、眉、口の順に遅れて動き、戻りはゆっくり。まばたきは自分でする
   feel(want, dt, clock) {
     const m = this.mesh.morphTargetInfluences; if (!m) return;
-    if (clock > this.nextBlink) { this.blinkT = 0; this.nextBlink = clock + 1.6 + Math.random() * 3; } this.blinkT += dt;
-    this.faces.forEach((f, i) => { m[i] = f === 'blink' ? Math.max(0, 1 - Math.abs(this.blinkT - .07) / .07) : m[i] + ((want[f] || 0) - m[i]) * Math.min(1, dt * 7); });
+    const turn = Math.abs((want.side || 0) - (this.was || 0)) > .5; this.was = want.side || 0;   // 大きく目を動かす時は、まばたきが入る
+    if (clock > this.nextBlink || (turn && this.blinkT > .4)) { this.blinkT = 0; this.nextBlink = clock + (Math.random() < .18 ? .28 : 1.6 + Math.random() * 3.2); } this.blinkT += dt;
+    const b = this.blinkT, lid = b < .07 ? b / .07 : Math.max(0, 1 - (b - .09) / .15);   // 閉じる方が速い
+    this.faces.forEach((f, i) => { if (f === 'blink') { m[i] = Math.min(1, lid); return; } const to = Math.max(-1, Math.min(1.1, want[f] || 0)), v = RATE[f] || 8; m[i] += (to - m[i]) * Math.min(1, dt * (Math.abs(to) < Math.abs(m[i]) ? v * .55 : v)); });
   }
   solve(dt) {
     const p = this.p, B = this.bones, ix = this.ix, t = T;

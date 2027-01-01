@@ -5,6 +5,7 @@ import { speedOf, drawSide, stance, judge, spottedAt, newMatch, score, nextGame,
 import { build } from './scene.js';
 import { OPPONENTS } from './opponents.js';
 import { Ads } from './ads.js';
+import { LongHair } from './hair.js';
 import { APP_VERSION } from './build-info.js';
 import { Server, Player, Face, makePlan } from './moves.js';
 import { fetchModel, bust, variant } from './actor.js';
@@ -38,7 +39,8 @@ const [view, mA, mB] = await Promise.all([build($('c')), fetchModel('assets/serv
   const b = $('start'); b.textContent = '↻'; b.disabled = false; b.onclick = () => location.reload(); throw e;
 });
 const { cam, ball, trail, ballShadow, bodyShadow, myShadow } = view;
-const me = new Player(mB), models = { server: mA, player: mB }; view.scene.add(me.root);
+const mine = variant(mB, { hair: CFG.myScalp }); mine.g.morphAttributes = {}; mine.h = { ...mine.h, faces: [] };   // 自分は後ろ姿だけなので、表情は持たせない
+const me = new Player(mine), models = { server: mA, player: mB }; view.scene.add(me.root); const hair = new LongHair(me, '#' + CFG.myHair);
 // 相手を入れ替える。2つ目は「思い出す」で並べる時だけ作る
 let srv, face, srv2 = null, face2 = null, cast = null;
 function enter(opp) {
@@ -160,7 +162,7 @@ function resolve() {
   const m = g.m, before = m.doubt; g.end = score(m, res); board(); $('hint').className = '';
   if (m.tell) {
     const type = res === 'ace' ? (m.doubt >= CFG.doubtFull * .6 ? 'team' : 'doubt') : before >= 1 ? 'relief' : '';
-    if (type) face.kick = { type, t: res === 'ace' ? -.35 : -.2 };
+    face.kick = { type, lost: res === 'ace', t: res === 'ace' ? -.35 : -.2 };
     s.aside = type === 'team';
   }
   if (g.end === 'break') play('cheer', .8, .9, .94);
@@ -220,6 +222,7 @@ addEventListener('keyup', e => { if (e.code === 'Space') release(e.timeStamp); }
 /* ---------- 毎コマ ---------- */
 const mix = (a, b, k) => a + (b - a) * k, smooth = u => (u = Math.max(0, Math.min(1, u)), u * u * (3 - 2 * u));
 let fov = 30;
+const hitFov = () => Math.min(62, 2 * Math.atan(Math.tan(CFG.fovHit / 2 * Math.PI / 180) * Math.max(1, .5 / cam.aspect)) * 180 / Math.PI);   // 細長い画面ほど広く映す
 const eye = new THREE.Vector3(CFG.eyeX + CFG.camSide, CFG.camY, CFG.camZ);
 
 function drawBall(prevX, prevY, prevZ, fast) {
@@ -235,8 +238,8 @@ const ring = { x: 0, y: 0, d: 0 };
 function placeFace() { const b = $('face').getBoundingClientRect(); ring.x = b.left + b.width / 2; ring.y = b.top + b.height / 2; ring.d = b.width - 2; }
 addEventListener('resize', placeFace);
 let faceWait = 0, faceSum = 0;
-function tickFace(dt, now) { // 小窓は1コマおき。トスから返球までは止め、力を球に回す
-  faceSum += dt; if (!now && (++faceWait % 2 || (s.t > -.6 && !s.result))) return;
+function tickFace(dt, now) { // 小窓は1コマおき。トスから返球までは間引き、力を球に回す
+  faceSum += dt; if (!now && (++faceWait % 2 || (s.t > -.6 && !s.result && faceWait % 8))) return;
   face.update(g.m, clock, faceSum, s); faceSum = 0; view.drawFace();
 }
 
@@ -245,7 +248,7 @@ function tickTitle(dt) {
   enter(OPPONENTS[0]); srv.plan = idle;
   const b0 = idle.from, span = CFG.bounces * CFG.bounceTime, t = b0 + (clock % span);
   me.root.visible = myShadow.visible = false;
-  srv.feel({ relief: .35 }, dt, clock); srv.update(t, 0, v2.copy(ball.position).lerp(cam.position, .55), clock, dt); srv.ball(t, 0, ball.position); drawBall(0, 0, 0, false);
+  srv.feel({ smile: .3, browL: .2, breath: .12 * Math.max(0, Math.sin(clock * 2)) }, dt, clock); srv.update(t, 0, v2.copy(ball.position).lerp(cam.position, .55), clock, dt); srv.ball(t, 0, ball.position); drawBall(0, 0, 0, false);
   const tall = innerHeight > innerWidth;
   cam.position.set(CFG.serverX - 1.3, 1.25, CFG.serverZ + (tall ? 4.9 : 4.6)); aim.set(CFG.serverX, tall ? .80 : .95, CFG.serverZ); cam.lookAt(aim);
   if (cam.fov !== 35) { cam.fov = 35; cam.updateProjectionMatrix(); }
@@ -300,17 +303,18 @@ function tickPlay(dt, now) {
   srv.update(t, s.tx, ball.position, clock, dt); tickFace(dt);
   bodyShadow.position.set(srv.root.position.x, .012, srv.root.position.z + .15);
   if (s.flick) s.lunge += dt * s.scale;
-  me.root.visible = myShadow.visible = true; me.update(s, clock, dt * s.scale, ball.position); myShadow.position.set(me.root.position.x, .012, me.root.position.z - .12);
+  me.root.visible = myShadow.visible = true; me.update(s, clock, dt * s.scale, ball.position); hair.update(dt * s.scale); myShadow.position.set(me.root.position.x, .012, me.root.position.z - .12);
 
   // カメラ。長押しの間は肩越しに相手へ寄り、打たれたら引いて2人とも映す
   const holding = s.down !== null && s.up === null && !s.hit;
   let want, rate = 7;
-  if (t < 0) want = holding ? CFG.fovHold : CFG.fovWait; else if (!s.result) { want = mix(CFG.fovHold, CFG.fovHit, smooth(t / s.path.arrive * 1.15)); rate = 14; } else { want = s.back ? 38 : 42; rate = 4; }
+  if (t < 0) want = holding ? CFG.fovHold : CFG.fovWait; else if (!s.result) { want = mix(CFG.fovHold, hitFov(), smooth(t / s.path.arrive * 1.15)); rate = 14; } else { want = s.rt < CFG.hitLook ? hitFov() : s.back ? 38 : 42; rate = 4; }
   fov += (want - fov) * Math.min(1, dt * rate);
   const cx = CFG.eyeX + CFG.camSide + (me.root.position.x - CFG.eyeX) * .8; eye.x += (cx - eye.x) * Math.min(1, dt * 10); cam.position.copy(eye);
   aim.set(CFG.serverX, mix(.95, .35, smooth((27 - fov) / 10)), CFG.serverZ);
   if (t > 0 && !s.result) aim.lerp(v2.set(eye.x + (s.flick ? 0 : .3), 1.0, 9), smooth(t / s.path.arrive) * .9);
-  if (s.result) aim.y = 1.2;
+  // 球がラケットに当たる所を、画面の中に収める
+  if (t > 0) { s.meetX ??= at(s.path, s.path.arrive, v1).x; const k = s.result ? 1 - smooth((s.rt - CFG.hitLook) / .5) : smooth(t / s.path.arrive * 1.3); eye.x += ((me.root.position.x + s.meetX) / 2 + CFG.camSide * .3 - eye.x) * k * Math.min(1, dt * 12); cam.position.copy(eye); if (s.result) { aim.y = 1.2; aim.lerp(v2.set(eye.x, 1.0, 9), k * .9); } else aim.x = mix(aim.x, eye.x, k); }
   if (s.back && !s.again) aim.lerp(ball.position, .3);
   look.lerp(aim, t < 0 || s.result ? Math.min(1, dt * 6) : 1);
   cam.lookAt(look);

@@ -53,12 +53,21 @@ def body(g, race, muscle, height, extra=()):
     return v, J
 
 U = 'expression/units/caucasian/'
-FACES = {   # 相手の表情。口を結ぶのは癖の印なので、ほかの表情では使わない
-  'doubt': {'eyebrows-left-down': 1, 'eyebrows-right-up': .9, 'eyebrows-right-extern-up': .9, 'eye-left-slit': .8, 'eye-right-slit': .35, 'mouth-corner-puller': -.25},
-  'alarm': {'eyebrows-left-down': 1.1, 'eyebrows-right-down': 1.1, 'eye-left-slit': .7, 'eye-right-slit': .7, 'nose-compression': .5, 'mouth-depression-retraction': .7},
-  'relief': {'mouth-corner-puller': 1.0, 'eyebrows-left-up': .45, 'eyebrows-right-up': .45, 'eye-left-slit': .3, 'eye-right-slit': .3},
-  'press': {'mouth-compression': 1.5, 'mouth-pursing': .35, 'mouth-retraction': .5},   # 癖：口を結ぶ
-  'blink': {'eye-left-closure': 1, 'eye-right-closure': 1},
+B2 = lambda n, w: {n.replace('*', x): w for x in ('left', 'right')}
+FACES = {   # 顔の部分ごとの動き。表情への組み合わせは js/moves.js。口を結ぶ press は癖の印なので、ほかの表情では使わない
+  'browIn': B2('eyebrows-*-inner-up', 1.0),
+  'browDn': {**B2('eyebrows-*-down', 1.0), 'nose-compression': .25},
+  'browR': {'eyebrows-right-up': .8, 'eyebrows-right-extern-up': .8},
+  'browL': {'eyebrows-left-up': .8, 'eyebrows-left-extern-up': .8},
+  'wide': B2('eye-*-opened-up', 1.0),
+  'squint': B2('eye-*-slit', .55),
+  'smile': {'mouth-corner-puller': 1.0, **B2('eye-*-slit', .22)},
+  'frown': {'mouth-depression': .9},
+  'open': {'mouth-open': .75},
+  'grit': {'mouth-retraction': .5, 'mouth-upward-retraction': .8, 'mouth-parling': .6, **B2('nose-*-elevation', .6)},
+  'breath': {'mouth-parling': .7, **B2('nose-*-dilatation', .9)},
+  'press': {'mouth-depression': .25},   # 口を結ぶ。くちびるの巻き込みは face_moves で足す
+  'blink': B2('eye-*-closure', 1.0),
 }
 
 def curl(v, J, side, amount):
@@ -264,25 +273,41 @@ def person(kind):
     # 目
     for s in 'lr':
         ids = np.unique(np.concatenate(F[f'helper-{s}-eye'])); c = v[ids].mean(0); r = np.ptp(v[ids], axis=0)[:2].mean() / 2
-        me = bpy.data.meshes.new('eye'); bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=20, v_segments=18, radius=r)
+        me = bpy.data.meshes.new('eye'); bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=32, v_segments=28, radius=r)
         for q in bm.verts: q.co = Vector((q.co.x, q.co.y * -0 + q.co.y, q.co.z))
         drop(bm, lambda x: x.z < 0); bm.to_mesh(me); bm.free(); me.transform(__import__('mathutils').Matrix.Translation(Vector(c)))
         o = bpy.data.objects.new('eye', me); bpy.context.scene.collection.objects.link(o)
         for b in BONES: o.vertex_groups.new(name=b)
         o.vertex_groups['head'].add(range(len(me.vertices)), 1, 'REPLACE')
         def eyeC(p, n, c=c, r=r):
-            a = math.acos(max(-1, min(1, (p.z - c[2]) / r))); return srgb('0b0a0a') if a < .2 else srgb('4a2f1e') if a < .44 else srgb('2a1b14') if a < .52 else srgb('f4efe8') * (1 - .25 * smoothstep(.7, 1.3, a))
+            a = math.acos(max(-1, min(1, (p.z - c[2]) / r))); up = (p.y - c[1]) / r
+            k = srgb('0b0a0a') if a < .19 else srgb('5a3a24') * (1.25 - 1.1 * max(0, up)) if a < .42 else srgb('1f1410') if a < .50 else srgb('efe8df') * (1 - .3 * smoothstep(.7, 1.3, a))
+            if math.hypot((p.x - c[0]) / r + .17, up - .2) < .085: return srgb('ffffff')   # 目に映る光
+            return k * (1 - .45 * smoothstep(.16, .5, up))
         paint(o, eyeC); parts.append(o)
         o = make('lash', v, F[f'helper-{s}-eyelashes-2']); edit(o, lambda bm: None); paint(o, lambda p, n: srgb('140e0c')); parts.append(o)
-        # 眉。顔の面に沿わせた細い帯
-        sg = 1 if s == 'l' else -1; vs, fs = [], []
-        for i in range(11):
-            t = i / 10; x = J['l-eye'][0] + (-.021 + .046 * t); y = eye[1] + .0195 + .007 * math.sin(t * 2.3) - .004 * t; h = .0033 * (1 - .75 * t ** 2) * (1 if fem else 1.35)
-            for k in (-1, 1):
-                hit = tv.ray_cast(Vector((sg * x, y + k * h, eye[2] + .2)), Vector((0, 0, -1)))[0]; vs.append(tuple((hit or Vector((sg * x, y, eye[2]))) + Vector((0, 0, .0013))))
-            if i: q = 2 * i; fs.append([q - 2, q, q + 1, q - 1] if sg > 0 else [q - 1, q + 1, q, q - 2])
+        # 眉。顔の面に沿わせた、細い毛の集まり
+        sg = 1 if s == 'l' else -1; vs, fs = [], []; rg = np.random.default_rng(5 if s == 'l' else 6)
+        for i in range(120):
+            t = i / 119; row = rg.uniform(-1, 1); w_ = (.0036 if fem else .0046) * (1 - .8 * t ** 1.8) * (.55 + .45 * min(1, t * 7)); x = J['l-eye'][0] - .020 + .045 * t + rg.uniform(-.001, .001); y = eye[1] + .0195 + .007 * math.sin(t * 2.3) - .004 * t + row * w_
+            a = (1.25 - 1.5 * min(1, t * 1.5)) * (.75 if row > 0 else .45) + rg.uniform(-.2, .2) - .2 * (row > 0) ; ln = .0062 * (1 - .35 * t); dx, dy = math.cos(a) * ln, math.sin(a) * ln * .8; q = len(vs)
+            for X, Y, e in ((x, y, 1), (x, y, -1), (x + dx, y + dy, 0)):
+                X, Y = X - math.sin(a) * .0008 * e, Y + math.cos(a) * .0008 * e; hit = tv.ray_cast(Vector((sg * X, Y, eye[2] + .2)), Vector((0, 0, -1)))[0]; vs.append(tuple((hit or Vector((sg * X, Y, eye[2]))) + Vector((0, 0, .0011))))
+            fs.append([q, q + 1, q + 2] if sg < 0 else [q + 1, q, q + 2])
+            if (Vector(vs[q + 1]) - Vector(vs[q])).cross(Vector(vs[q + 2]) - Vector(vs[q])).z * (1 if sg < 0 else -1) < 0: fs[-1] = fs[-1][::-1]
         ww = np.zeros((len(vs), len(BONES))); ww[:, BI['head']] = 1
-        o = make('brow', np.array(vs), fs, ww); paint(o, lambda p, n: hairc * 1.1); parts.append(o)
+        o = make('brow', np.array(vs), fs, ww); paint(o, lambda p, n: (hairc * .92 + skin * .08) * (.95 + .4 * noise.noise(Vector(p) * 300))); parts.append(o)
+    # 口の中と歯
+    lips = v[:13380][lip[:13380] > .35]; mc = person.mouth = lips.mean(0); mz = lips[:, 2].max()
+    def arc(name, y0, y1, half, zf, c0, n=18):
+        vs, fs = [], []
+        for i in range(n + 1):
+            u = i / n * 2 - 1
+            for y in (y0, y1): vs.append((u * half, y, zf - .020 * u * u))
+            if i: q = 2 * i; fs.append([q - 2, q, q + 1, q - 1])
+        ww = np.zeros((len(vs), len(BONES))); ww[:, BI['head']] = 1; o = make(name, np.array(vs), fs, ww); paint(o, lambda p, n: c0(p)); parts.append(o)
+    tooth = lambda p: srgb('e9e2d4') * (1 - .35 * abs(math.sin(p.x * 420)) ** 8) * (1 - .45 * abs(p.x) / .022)
+    arc('mouth', mc[1] - .030, mc[1] + .014, .027, mz - .024, lambda p: srgb('2a0d0d')); arc('teethU', mc[1] + .001, mc[1] + .010, .021, mz - .0135, tooth, 36); arc('teethL', mc[1] - .010, mc[1] - .002, .018, mz - .0155, lambda p: tooth(p) * .8, 36)
     # 髪。頭の面を持ち上げ、筋を入れる
     headY = J['neck'][1] + .03; front = eye[1] + .068; back = eye[1] - (.075 if fem else .07); zf = eye[2] + .02; zb = eye[2] - .17
     line = lambda z: back + (front - back) * (smoothstep(eye[2] - .075, eye[2] - .012, z) if fem else smoothstep(zb + .04, zf, z))
@@ -359,8 +384,11 @@ def face_moves(parts, v, tv):
     """表情ごとの頂点の動き。間引いた後の顔へ、元の面の動きを写す"""
     from mathutils.kdtree import KDTree
     D = {k: sum(w * target(U + t) for t, w in m.items()) * body.scale for k, m in FACES.items()}
+    # 口を結ぶ：くちびるを上下から寄せ、内側へ巻き込む
+    m0 = person.mouth; q = v - m0; w = np.exp(-(q[:, 0] / .031) ** 4 - (np.abs(q[:, 1]) / .016) ** 3) * (q[:, 2] > -.035); D['press'] = D['press'] + np.stack([q[:, 0] * .07 * w, -q[:, 1] * .62 * w, -.0042 * w], 1)
     kd = KDTree(len(v)); [kd.insert(Vector(p), i) for i, p in enumerate(v)]; kd.balance(); out = []
     c = {s: v[np.unique(np.concatenate(F[f'helper-{s}-eye']))].mean(0) for s in 'lr'}
+    e0 = (c['l'] + c['r']) / 2; near_ = v[:13380]; chin = np.nonzero((np.abs(near_[:, 0]) < .012) & (near_[:, 1] < e0[1] - .088) & (near_[:, 1] > e0[1] - .105) & (near_[:, 2] > e0[2] - .02))[0]; jaw = near_[chin].mean(0) + [0, .03, 0]
     for o in parts:
         n = o.name.split('.')[0]; d = np.zeros((len(D) + 1, len(o.data.vertices), 3))
         for i, q in enumerate(o.data.vertices):
@@ -371,13 +399,16 @@ def face_moves(parts, v, tv):
             elif n == 'lash':
                 j = kd.find(q.co)[1]
                 for k, m in enumerate(D.values()): d[k, i] = m[j]
+            elif n in ('teethL', 'mouth'):  # 下の歯は、あごと一緒に動く
+                if n == 'teethL' or p[1] < jaw[1]:
+                    for k, m in enumerate(D.values()): d[k, i] = m[chin].mean(0)
             elif n == 'eye':  # 横目
                 e = c['l' if p[0] > 0 else 'r']; a = .42; r = p - e; d[-1, i] = np.array([r[0] * math.cos(a) + r[2] * math.sin(a), r[1], -r[0] * math.sin(a) + r[2] * math.cos(a)]) - r
         out.append(d)
     return list(D) + ['side'], np.concatenate(out, 1)
 
 def export(kind, parts, J, v0=None, tv=None):
-    ZONE = {'skin': 255, 'eye': 254, 'hair': 40, 'brow': 40, 'top': 80, 'shorts': 120, 'skirt': 120, 'band': 160, 'brim2': 160, 'tail': 200}
+    ZONE = {'skin': 255, 'eye': 254, 'mouth': 250, 'teethU': 252, 'teethL': 252, 'hair': 40, 'brow': 40, 'top': 80, 'shorts': 120, 'skirt': 120, 'band': 160, 'brim2': 160, 'tail': 200}
     P, N_, C_, SI, SW, I, base = [], [], [], [], [], [], 0
     for o in parts:
         me = o.data; me.calc_loop_triangles(); n = len(me.vertices)
@@ -388,6 +419,9 @@ def export(kind, parts, J, v0=None, tv=None):
         col, ao = me.color_attributes['Col'].data, me.color_attributes['AO'].data
         for i in range(n):
             a = min(1, ao[i].color[0] * 1.08); a = .34 + .66 * a if o.name.split('.')[0] not in ('eye', 'brim2', 'band') else .75 + .25 * a
+            if o.name.split('.')[0] == 'skin':  # まぶたと口もとは、閉じた時に黒ずむので、影を焼き込みすぎない
+                e = min(np.linalg.norm((np.array(me.vertices[i].co) - J[k]) * [1, 1.5, 1]) for k in ('l-eye', 'r-eye')); a = max(a, .93 * float(smoothstep(.030, .020, e)))
+            if o.name.split('.')[0] in ('brow', 'mouth', 'teethU', 'teethL'): a = .95
             C_.append([min(1, c * a ** .6) for c in col[i].color[:3]] + [ZONE.get(o.name.split('.')[0], 0) / 255])   # 4つ目は部位の印。相手ごとの色替えに使う
         I += [base + i for t in me.loop_triangles for i in t.vertices]; base += n
     P = np.array(P); lo, hi = P.min(0), P.max(0)

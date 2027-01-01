@@ -12,6 +12,7 @@
 | `js/opponents.js` | 相手6人と、今日のサーバーの材料（速さ、癖、にせのしぐさ、見た目、勝つのに要るブレークの数） |
 | `js/rules.js` | コースのくじ、離し方と返球の判定、点数、疑い、癖の出し方 |
 | `js/physics.js` | 球の道すじ（空気の抵抗と1回の弾み） |
+| `js/hair.js` | 自分の長い髪。色は `js/config.js` の `myHair` |
 | `js/actor.js` `js/moves.js` | 人体の骨格と表情、2人の動き |
 | `js/scene.js` | コート、客席、光と影 |
 | `assets/` `tools/*.py` | 3Dモデル、画像、観客の音と、その作り方（出どころは `assets/README.md`） |
