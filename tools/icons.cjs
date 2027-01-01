@@ -12,6 +12,6 @@ const art = (box, bg, r = 0) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox
     for (const [o, w, h] of [['port', 320, 480], ['land', 480, 320]]) for (const n of ['', '-night']) { const q = Math.min(k, 3); await shot(`${res}/drawable-${o}${n}-${d}/splash.png`, w * q, h * q, art('-64 -64 192 192', '#1c3347')); }
   }
   for (const f of ['drawable', 'drawable-night']) await shot(`${res}/${f}/splash.png`, 320, 480, art('-64 -64 192 192', '#1c3347'));
-  await shot(`${root}/docs/store/icon-512.png`, 512, 512, art('4 4 56 56', '#1f7276'));
+  await shot(`${root}/docs/store/play/icon-512.png`, 512, 512, art('4 4 56 56', '#1f7276'));
   await b.close();
 })();

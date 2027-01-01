@@ -1,7 +1,7 @@
 // 並び：コード、その言語での名前
 export const LANGS = [
   ['ja', '日本語'], ['en', 'English'], ['es', 'Español'], ['pt', 'Português'], ['de', 'Deutsch'],
-  ['fr', 'Français'], ['it', 'Italiano'], ['ko', '한국어'], ['zh-Hant', '繁體中文'], ['id', 'Bahasa Indonesia'],
+  ['fr', 'Français'], ['it', 'Italiano'], ['ko', '한국어'], ['zh-Hant', '繁體中文'], ['id', 'Indonesia'],
   ['ru', 'Русский'], ['vi', 'Tiếng Việt'], ['tr', 'Türkçe'], ['th', 'ไทย'], ['ar', 'العربية'],
   ['hi', 'हिन्दी'], ['bn', 'বাংলা'], ['ur', 'اردو'], ['sw', 'Kiswahili'], ['ta', 'தமிழ்'],
 ];
@@ -20,7 +20,7 @@ export const T = {
     early: '離すのが|早い', late: '離すのが|遅い', noh: 'トスで|長押し', hint: 'トスを、よく|見て',
     spot: '{n}本目で|癖を|見破った', nospot: '癖は|まだ|見破れて|いない', fast: '最速の|エース', again: 'もう一度', home: 'タイトルへ',
     share: 'シェア', copy: 'コピー', copied: 'コピーしました', cta: 'このサーブの癖、見破れる？', sound: '音', quit: 'やめる' },
-  en: { title: 'Read the Serve: Tennis', start: 'Play', how_: 'How to play', back: 'Back', load: 'Loading',
+  en: { title: 'Return Ace: Read the Serve', start: 'Play', how_: 'How to play', back: 'Back', load: 'Loading',
     how: ['Watch the server closely. Where the ball will go shows before it is hit.', 'When the toss goes up, press and hold to crouch.', 'Let go at the moment the server hits the ball.', 'Flick quickly to the side the ball is coming. Your direction and speed shape the return.', 'The earlier you read it, the sharper the return. Only return aces score. First to 4 points takes a game, up to {n} games. The serve speed changes every time.', 'Win too many in a row and the server gets suspicious, then fixes the habit from the next game. Watch the face in the corner, and sometimes flick the wrong way on purpose.', 'Fill all your circles on the scoreboard first to win. If you are stuck, compare the last two serves side by side, once per game.'],
     foe: 'Server', you: 'You', brk: 'Break', held: 'Game lost', bp: 'Break point', gone: 'Habit fixed in game {n}', kept: 'You kept your secret to the end',
     daily: 'Today’s server', pick: 'Choose an opponent', win: 'You win', lose: 'You lose', stop: 'Match stopped', champ: 'You beat all six', next: 'Next opponent', recall: 'Compare last 2', look: 'Next time, watch: {x} (serve {n})', toss: 'where the toss goes', bounce: 'number of bounces', grip: 'hands on the racket', mouth: 'the mouth', glance: 'the eyes',
@@ -60,7 +60,7 @@ export const T = {
     early: 'Zu früh losgelassen', late: 'Zu spät losgelassen', noh: 'Beim Ballwurf halten', hint: 'Achte genau auf den Ballwurf',
     spot: 'Angewohnheit bei Aufschlag {n} durchschaut', nospot: 'Die Angewohnheit bleibt geheim', fast: 'Schnellstes Ass', again: 'Nochmal', home: 'Startseite',
     share: 'Teilen', copy: 'Kopieren', copied: 'Kopiert', cta: 'Durchschaust du diesen Aufschlag?', sound: 'Ton', quit: 'Beenden' },
-  fr: { title: 'Lis le Service : Tennis', start: 'Jouer', how_: 'Comment jouer', back: 'Retour', load: 'Chargement',
+  fr: { title: 'Lis le Service\u00a0: Tennis', start: 'Jouer', how_: 'Comment jouer', back: 'Retour', load: 'Chargement',
     how: ['Observe bien l’adversaire. La direction de la balle se devine avant la frappe.', 'Au lancer de balle, appuie et maintiens pour fléchir les jambes.', 'Relâche au moment exact de la frappe.', 'Balaie vite du côté où arrive la balle. La direction et la vitesse décident du retour.', 'Plus tu lis tôt, plus le retour est tranchant. Seuls les retours gagnants marquent. Le premier à 4 points gagne le jeu : jusqu’à {n} jeux. La vitesse change à chaque service.', 'Trop de réussites d’affilée, et l’adversaire se méfie, puis corrige son tic dès le jeu suivant. Surveille le visage dans le coin et trompe-toi parfois exprès.', 'Remplis tous tes ronds au tableau avant l’adversaire pour gagner. En cas de doute, compare les deux derniers services, une fois par jeu.'],
     foe: 'Adversaire', you: 'Toi', brk: 'Break', held: 'Jeu perdu', bp: 'Balle de break', gone: 'Tic corrigé au jeu {n}', kept: 'Secret bien gardé jusqu’au bout',
     daily: 'Serveur du jour', pick: 'Choisis l’adversaire', win: 'Victoire', lose: 'Défaite', stop: 'Match interrompu', champ: 'Tu as battu les six', next: 'Adversaire suivant', recall: 'Comparer 2 services', look: 'La prochaine fois, regarde : {x} (service {n})', toss: 'position du lancer', bounce: 'nombre de rebonds', grip: 'mains sur la raquette', mouth: 'la bouche', glance: 'les yeux',

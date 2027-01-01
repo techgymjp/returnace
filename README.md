@@ -61,7 +61,7 @@ Capacitor 8 で包んだアプリ（`jp.techgym.returnace`）。ゲームのフ�
 | `js/ads.js` | 広告。Web 版では何もしない。本番の広告ユニット ID はここに入れる |
 | `android/app/src/main/res/values/strings.xml` | AdMob のアプリ ID（`admob_app_id`） |
 | `tools/icons.cjs` `tools/store.cjs` | アイコンと起動画面、ストア用の画像を作り直す |
-| `docs/store/listing.md` | Google Play の掲載文 |
+| `docs/store/` | Google Play に出す文と画像（20言語）。使い方は `listing.md` |
 
 広告の場面
 
