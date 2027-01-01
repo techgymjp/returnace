@@ -6,6 +6,7 @@
 | `people.webp` | `tools/crowd.py` | 同じ人体（CC0）を座らせて、1人ずつ Blender で描画 |
 | `court.webp` `grain.webp` `wall.webp` `sky.webp` | `tools/court.py` | 計算で作成 |
 | `face1.webp` 〜 `face6.webp` | `tools/faces.cjs` | ゲームの中の相手を撮影 |
+| `bgm_low.mp3` `bgm_top.mp3` | `tools/music.py` | このゲームのためのオリジナル曲。音もすべて計算で作成し、既存の曲や録音は使っていない |
 | `cheer.mp3` `clap.mp3` `ooh.mp3` `murmur.mp3` | `tools/sounds.py` | 下の録音を重ねて作成 |
 
 観客の音に使った録音（Wikimedia Commons。公有または CC0）

@@ -6,7 +6,7 @@ import { build } from './scene.js';
 import { OPPONENTS } from './opponents.js';
 import { Server, Player, Face, makePlan } from './moves.js';
 import { fetchModel, bust, variant } from './actor.js';
-import { loadAudio, wake, sleep, play, hush, setMuted } from './audio.js';
+import { loadAudio, wake, sleep, play, hush, music, setMuted } from './audio.js';
 import { LANGS, RTL, T, pickLang } from './i18n.js';
 
 const $ = id => document.getElementById(id);
@@ -50,7 +50,7 @@ const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), UP = new THREE.Vector3
 let screen = 'title', clock = 0, g = null, s = null, paused = false;
 
 function show(name) {
-  screen = name; document.body.dataset.screen = name;
+  screen = name; document.body.dataset.screen = name; if (name !== 'play') music(...CFG.bgmMenu);
   for (const k of ['title', 'how', 'pick', 'play', 'result']) $(k).hidden = k !== name;
 }
 
@@ -89,7 +89,7 @@ function beginServe(side, kmh, cues) {
   s = { side, kmh, tx, cues, plan, path, t: plan.start - Math.random() * 0.35, hitWall: performance.now() + 9e5, scale: 1, down: null, up: null, flick: null, result: null, rt: 0, bounced: 0, hit: false, floor: false, lunge: 0, fromX: CFG.eyeX, reachX: 0, contact: null };
   srv.reset(); srv.plan = plan; me.reset(); trail.visible = false; ball.visible = true;
   board(); $('kmh').textContent = ''; $('say').className = ''; $('hint').className = '';
-  hush(.3, .5); drawRecall();
+  hush(.3, .5); music(...CFG.bgmPlay, .4); drawRecall();
 }
 
 /* ---------- 思い出す：直前の2本を並べて、ゆっくり見返す。答えは言わない ---------- */
@@ -250,7 +250,7 @@ function tickPlay(dt, now) {
   drawRecall(); if (s.t > -CFG.tossTime - .15 && s.t < 0 && $('hint').className) $('hint').className = '';   // トスの球に文字を重ねない
   // 音のきっかけ
   while (s.bounced < s.plan.n && t >= s.plan.times[s.bounced]) { play('bounce', .5); s.bounced++; }
-  if (before < -CFG.tossTime && t >= -CFG.tossTime) hush(.03, .12);
+  if (before < -CFG.tossTime && t >= -CFG.tossTime) { hush(.03, .12); music(...CFG.bgmToss, .1); }   // トスから打球までは、ほぼ無音
   if (!s.hit && t >= 0) {
     s.hit = true; $('hint').className = ''; s.hitWall = now - t * 1000; play('hit'); $('kmh').textContent = `${s.kmh} km/h`;
     if (s.up !== null) ease();
@@ -371,6 +371,7 @@ $('copy').onclick = async () => {
 
 /* ---------- ボタン ---------- */
 let mute = store.get('mute') === '1';
+for (const k of ['click', 'touchend', 'keydown']) addEventListener(k, wake, { passive: true });   // 題名の画面でも、最初に触れた時から曲を鳴らす
 const drawMute = () => { setMuted(mute); $('mute').setAttribute('aria-pressed', String(!mute)); $('mute').classList.toggle('off', mute); };
 $('mute').onclick = () => { mute = !mute; store.set('mute', mute ? '1' : '0'); drawMute(); };
 $('start').onclick = () => { wake(); if (rank) openPick(); else newGame(OPPONENTS[0]); };

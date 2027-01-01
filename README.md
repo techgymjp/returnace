@@ -16,6 +16,7 @@
 | `js/scene.js` | コート、客席、光と影 |
 | `assets/` `tools/*.py` | 3Dモデル、画像、観客の音と、その作り方（出どころは `assets/README.md`） |
 | `js/audio.js` | 音。起動時にすべて用意し終える |
+| `tools/music.py` | BGM（オリジナル曲）を作る。大きさは `js/config.js` の `bgm` |
 | `js/i18n.js` | 20言語の文言 |
 | `tools/ogp.cjs` `tools/faces.cjs` | シェア用の画像と、相手の顔写真を作り直す |
 
