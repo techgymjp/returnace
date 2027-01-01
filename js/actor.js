@@ -20,7 +20,19 @@ function parse(buf) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nr, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(lin, 4, true));
   g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4, true)); g.setIndex(new THREE.BufferAttribute(ix, 1));
+  if (h.faces) { // 表情
+    const id = take(Uint16Array, h.fn), d = take(Int16Array, h.fn * 3 * h.faces.length);
+    g.morphTargetsRelative = true; g.morphAttributes.position = h.faces.map((_, f) => { const a = new Float32Array(h.v * 3); for (let i = 0; i < h.fn; i++) for (let k = 0; k < 3; k++) a[id[i] * 3 + k] = d[(f * h.fn + i) * 3 + k] / 32767 * h.fs; return new THREE.BufferAttribute(a, 3); });
+  }
   return { g, h };
+}
+
+// 胸から上だけの形。表情の小窓に使う
+export function bust({ g, h }) {
+  const b = new THREE.BufferGeometry(), up = new Set(['spine3', 'neck', 'head', 'claL', 'claR', 'uaL', 'uaR', 'tail'].map(n => h.bones.indexOf(n))), si = g.attributes.skinIndex, p = g.attributes.position, a = g.index.array, out = [];
+  for (const k in g.attributes) b.setAttribute(k, g.attributes[k]); b.morphAttributes = g.morphAttributes; b.morphTargetsRelative = true;
+  for (let i = 0; i < a.length; i += 3) if (up.has(si.getX(a[i])) && p.getY(a[i]) > 1.2) out.push(a[i], a[i + 1], a[i + 2]);
+  b.setIndex(out); return { g: b, h };
 }
 
 export function racketMesh(color, grip) {
@@ -47,6 +59,7 @@ const T = { a: V(), b: V(), c: V(), d: V(), e: V(), h: V(), s: V(), w: V(), hing
 
 export class Actor {
   constructor({ g, h }, racket) {
+    this.faces = h.faces || [];
     this.root = new THREE.Group();
     this.N = h.bones; const ix = this.ix = {}; h.bones.forEach((b, i) => { ix[b] = i; });
     this.r = h.joints.map(j => new THREE.Vector3(...j));
@@ -60,7 +73,7 @@ export class Actor {
     this.mesh = new THREE.SkinnedMesh(g, mat); this.mesh.frustumCulled = false; this.mesh.castShadow = true; this.mesh.receiveShadow = true;
     const inv = this.r.map(p => new THREE.Matrix4().makeTranslation(-p.x, -p.y, -p.z));
     this.root.add(this.mesh); this.mesh.bind(new THREE.Skeleton(this.bones, inv), new THREE.Matrix4());
-    this.racket = racket; this.root.add(racket);
+    this.racket = racket; this.root.add(racket); this.roll = 0; this.nextBlink = 1; this.blinkT = 1;
     // 休んだ姿勢での長さと向き
     const R = this.r, d = (a, b) => R[ix[b]].clone().sub(R[ix[a]]);
     this.limb = {};
@@ -86,6 +99,12 @@ export class Actor {
     t.a.subVectors(t.e, from); this.set(b1, from, frame(t.a, t.hinge, qa).multiply(i1));
     t.a.subVectors(to, t.e); this.set(b2, t.e, frame(t.a, t.hinge, qa).multiply(i2));
   }
+  // 表情。want: {doubt, alarm, relief, side}。まばたきは自分でする
+  feel(want, dt, clock) {
+    const m = this.mesh.morphTargetInfluences; if (!m) return;
+    if (clock > this.nextBlink) { this.blinkT = 0; this.nextBlink = clock + 1.6 + Math.random() * 3; } this.blinkT += dt;
+    this.faces.forEach((f, i) => { m[i] = f === 'blink' ? Math.max(0, 1 - Math.abs(this.blinkT - .07) / .07) : m[i] + ((want[f] || 0) - m[i]) * Math.min(1, dt * 7); });
+  }
   solve(dt) {
     const p = this.p, B = this.bones, ix = this.ix, t = T;
     // 胴：腰と胸の向きの間を、背骨に分ける
@@ -98,7 +117,7 @@ export class Actor {
     t.a.copy(this.look).sub(this.root.position); if (this.root.rotation.y) { t.a.x *= -1; t.a.z *= -1; } t.a.sub(B[ix.head].position).normalize();
     t.b.set(0, 0, 1).applyQuaternion(qc); const yc = Math.atan2(t.b.x, t.b.z); let dy = Math.atan2(t.a.x, t.a.z) - yc; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
     const yh = yc + clamp(dy, -1.15, 1.15), ph = clamp(-Math.asin(clamp(t.a.y, -1, 1)), -.95, .55);
-    qs.setFromAxisAngle(UP, yh).multiply(qb.setFromAxisAngle(t.b.set(1, 0, 0), ph)); this.lookQ.slerp(qs, Math.min(1, dt * 14));
+    qs.setFromAxisAngle(UP, yh).multiply(qb.setFromAxisAngle(t.b.set(1, 0, 0), ph)).multiply(qb.setFromAxisAngle(t.b.set(0, 0, 1), this.roll)); this.lookQ.slerp(qs, Math.min(1, dt * 14));
     B[ix.neck].quaternion.slerpQuaternions(qc, this.lookQ, .4); this.chain('neck', 'head', this.lookQ);
     // 束ねた髪は遅れて揺れる
     this.chain('head', 'tail', this.lookQ); t.a.set(0, -1, 0).applyQuaternion(this.lookQ).lerp(t.b.set(0, -1, 0), .5); t.c.copy(B[ix.tail].position).add(this.root.position);

@@ -53,19 +53,22 @@
 </main>
 
 <div id="play" hidden>
-  <div id="hud"><span id="no" dir="ltr"></span><span id="kmh" dir="ltr"></span><span class="a" role="img" data-a="ace"><i></i><b id="aces">0</b></span></div>
+  <div id="hud"><table id="board"><tbody><tr><th data-t="foe"></th><td id="g1">0</td><td id="p1">0</td></tr><tr class="me"><th data-t="you"></th><td id="g2">0</td><td id="p2">0</td></tr></tbody></table><span id="kmh" dir="ltr"></span></div>
+  <div id="face"></div>
   <div id="say" aria-live="polite"><strong id="say1"></strong><span id="say2"></span></div>
   <div id="hint" aria-live="polite"></div>
   <button id="quit" data-a="quit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </div>
 
 <main id="result" class="sheet" hidden>
-  <h2 data-t="ace"></h2>
+  <h2 data-t="brk"></h2>
   <div class="sum">
     <div>
       <p class="big" dir="ltr"><span id="rN"></span><small id="rT"></small></p>
       <p id="rS"></p>
-      <p id="rF"><span data-t="fast"></span><b id="rK" dir="ltr"></b></p>
+      <p id="rG"></p>
+      <p class="st"><span data-t="ace"></span><b id="rA" dir="ltr"></b></p>
+      <p id="rF" class="st"><span data-t="fast"></span><b id="rK" dir="ltr"></b></p>
     </div>
     <svg id="court" viewBox="0 0 120 236" aria-hidden="true">
       <rect width="120" height="236" rx="6" fill="#e0935c"/><rect x="10.6" y="11" width="98.8" height="214" fill="#1f7276"/>

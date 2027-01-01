@@ -1,10 +1,10 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { CFG } from './config.js';
 import { serve, at, lob, lobAt } from './physics.js';
-import { speedOf, drawSide, stance, judge, spottedAt } from './rules.js';
+import { speedOf, drawSide, stance, judge, spottedAt, newMatch, score, nextGame, pointName } from './rules.js';
 import { build } from './scene.js';
-import { Server, Player, START, bounceTimes } from './moves.js';
-import { fetchModel } from './actor.js';
+import { Server, Player, Face, START, bounceTimes } from './moves.js';
+import { fetchModel, bust } from './actor.js';
 import { loadAudio, wake, sleep, play, hush, setMuted } from './audio.js';
 import { LANGS, RTL, T, pickLang } from './i18n.js';
 
@@ -20,7 +20,7 @@ function setLang(l) {
   document.title = tr.title;
   document.querySelectorAll('[data-t]').forEach(e => { e.textContent = tr[e.dataset.t]; });
   document.querySelectorAll('[data-a]').forEach(e => e.setAttribute('aria-label', tr[e.dataset.a]));
-  $('steps').replaceChildren(...tr.how.map(s => Object.assign(document.createElement('li'), { textContent: fill(s, CFG.serves) })));
+  $('steps').replaceChildren(...tr.how.map(s => Object.assign(document.createElement('li'), { textContent: fill(s, CFG.games) })));
   $('lang').value = l;
 }
 LANGS.forEach(([c, n]) => $('lang').add(new Option(n, c)));
@@ -35,7 +35,7 @@ const [view, mA, mB] = await Promise.all([build($('c')), fetchModel('assets/serv
   const b = $('start'); b.textContent = '↻'; b.disabled = false; b.onclick = () => location.reload(); throw e;
 });
 const { cam, ball, trail, ballShadow, bodyShadow, myShadow } = view;
-const srv = new Server(mA), me = new Player(mB); view.scene.add(srv.root, me.root);
+const srv = new Server(mA), me = new Player(mB), face = new Face(bust(mA)); view.scene.add(srv.root, me.root); view.faceScene.add(face.root);
 const touch = matchMedia('(pointer: coarse)').matches;
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), aim = new THREE.Vector3();
 
@@ -48,26 +48,33 @@ function show(name) {
 
 /* ---------- 1回の遊び ---------- */
 function newGame() {
-  g = { n: 0, sides: [], reads: [], aces: [], lost: 0, hinted: false };
-  $('aces').textContent = '0'; $('hint').className = ''; show('play'); nextServe();
+  g = { n: 0, sides: [], reads: [], aces: [], lost: 0, hinted: false, m: newMatch(), end: '' }; face.kick = null;
+  $('hint').className = ''; show('play'); placeFace(); nextServe();
 }
 function nextServe() {
-  if (g.n >= CFG.serves) return finish();
+  if (g.end) { g.end = ''; if (!nextGame(g.m)) return finish(); }
   const side = drawSide(g.sides), kmh = speedOf(g.n);
   g.sides.push(side);
   beginServe(side, kmh);
-  if (!g.hinted && g.lost >= CFG.hintAfter) {
+  // 一言だけの助け。もう見破った人と、癖が消えた後には出さない
+  if (!g.hinted && g.lost >= CFG.hintAfter && g.m.tell && !spottedAt(g.reads)) {
     g.hinted = true; $('hint').textContent = tr.hint; $('hint').className = 'on';
     s.t -= 0.8;
-  }
+  } else if (g.m.me === CFG.points - 1) { $('hint').textContent = tr.bp; $('hint').className = 'on bp'; }
+}
+// 得点板。上が相手、下が自分。丸はブレークしたゲーム
+function board() {
+  const m = g.m, done = m.me >= CFG.points || m.her >= CFG.points;
+  $('p1').textContent = done && m.her >= CFG.points ? '●' : pointName(m.her); $('p2').textContent = done && m.me >= CFG.points ? '●' : pointName(m.me);
+  $('g1').textContent = m.game - m.won + (m.her >= CFG.points ? 1 : 0); $('g2').textContent = m.won + (m.me >= CFG.points ? 1 : 0);
 }
 function beginServe(side, kmh) {
   const target = side < 0 ? CFG.wide : CFG.middle;
-  const tx = side < 0 && Math.random() < CFG.tellRate ? -CFG.tossShift : 0;
+  const tx = side < 0 && g.m.tell && Math.random() < CFG.tellRate ? -CFG.tossShift : 0;
   const path = serve(kmh, { x: CFG.serverX + tx, y: CFG.contactY, z: CFG.contactZ }, target);
   s = { side, kmh, tx, path, t: START - Math.random() * 0.35, hitWall: performance.now() + 9e5, scale: 1, down: null, up: null, flick: null, result: null, rt: 0, bounced: 0, hit: false, floor: false, lunge: 0, fromX: CFG.eyeX, reachX: 0, contact: null };
   srv.reset(); me.reset(); trail.visible = false; ball.visible = true;
-  $('no').textContent = `${g.n + 1}/${CFG.serves}`; $('kmh').textContent = ''; $('say').className = ''; $('hint').className = '';
+  board(); $('kmh').textContent = ''; $('say').className = ''; $('hint').className = '';
   hush(.5, .5);
 }
 
@@ -76,7 +83,7 @@ function resolve() {
   const st = stance(s.down, s.up), f = s.flick, res = judge(s.side, f, st, s.path.arrive);
   s.result = res; s.scale = 1; s.st = st;
   const read = !!f && !f.second && f.side === s.side && f.wall <= CFG.readTime;
-  g.reads.push(read);
+  g.reads.push(!g.m.tell ? false : res === 'miss' && g.m.doubt >= 1 ? null : read);   // 癖が消えた後は数えない
   if (res === 'ace' || res === 'returned' || res === 'float') {
     at(s.path, s.path.arrive, v1);
     const dir = f.side, wide = Math.min(1, f.flat);
@@ -89,13 +96,21 @@ function resolve() {
     if (s.meet) { lobAt(s.back, s.meet, v2); s.runX = v2.x + .55; s.runZ = Math.min(-8, v2.z - .5); }
     play(res === 'float' ? 'soft' : 'ret', res === 'ace' ? 1 : .8);
     if (res === 'ace') {
-      g.aces.push({ x0: v1.x, x, z, kmh: s.kmh }); $('aces').textContent = g.aces.length;
+      g.aces.push({ x0: v1.x, x, z, kmh: s.kmh });
       play('cheer', 1, .3); hush(.9, .3);          // 歓声は0.3秒遅れて来る
-    } else hush(.4, .4);
+    } else { hush(.4, .4); play('ooh', res === 'float' ? .6 : .35, .12); play('clap', .3, .9); }
   } else {
     if (f) play('whiff', .8);
-    g.lost++; hush(.55, .3); play('cheer', .16, .15);
+    g.lost++; hush(.5, .3); play('clap', .4, .25);
   }
+  // 点と疑い。相手は、決められれば疑い、外してくれれば安心する
+  const m = g.m, before = m.doubt; g.end = score(m, res); board(); $('hint').className = '';
+  if (m.tell) {
+    const type = res === 'ace' ? (m.doubt >= CFG.doubtFull * .6 ? 'team' : 'doubt') : before >= 1 ? 'relief' : '';
+    if (type) face.kick = { type, t: res === 'ace' ? -.35 : -.2 };
+    s.aside = type === 'team';
+  }
+  if (g.end === 'break') play('cheer', .8, .9, .94);
   const say = { ace: 'ace', returned: 'ret', float: 'flo', miss: 'mis', passed: 'pas' }[res], sub = { early: 'early', late: 'late', nohold: 'noh' }[st];
   $('say1').textContent = tr[say]; $('say2').textContent = sub && res !== 'ace' ? tr[sub] : '';
   $('say').className = 'on ' + res;
@@ -163,10 +178,19 @@ function drawBall(prevX, prevY, prevZ, fast) {
   }
 }
 
+const ring = { x: 0, y: 0, d: 0 };
+function placeFace() { const b = $('face').getBoundingClientRect(); ring.x = b.left + b.width / 2; ring.y = b.top + b.height / 2; ring.d = b.width - 2; }
+addEventListener('resize', placeFace);
+let faceWait = 0, faceSum = 0;
+function tickFace(dt, now) { // 小窓は1コマおき。トスから返球までは止め、力を球に回す
+  faceSum += dt; if (!now && (++faceWait % 2 || (s.t > -CFG.tossTime && !s.result))) return;
+  face.update(g.m, clock, faceSum); faceSum = 0; view.drawFace();
+}
+
 function tickTitle(dt) {
   const b0 = bounceTimes[0] - CFG.bounceTime / 2, span = CFG.bounces * CFG.bounceTime, t = b0 + (clock % span);
   me.root.visible = myShadow.visible = false;
-  srv.update(t, 0, v2.copy(ball.position).lerp(cam.position, .55), clock, dt); srv.ball(t, 0, ball.position); drawBall(0, 0, 0, false);
+  srv.feel({ relief: .35 }, dt, clock); srv.update(t, 0, v2.copy(ball.position).lerp(cam.position, .55), clock, dt); srv.ball(t, 0, ball.position); drawBall(0, 0, 0, false);
   const tall = innerHeight > innerWidth;
   cam.position.set(CFG.serverX - 1.3, 1.25, CFG.serverZ + (tall ? 4.9 : 4.6)); aim.set(CFG.serverX, tall ? .80 : .95, CFG.serverZ); cam.lookAt(aim);
   if (cam.fov !== 35) { cam.fov = 35; cam.updateProjectionMatrix(); }
@@ -216,7 +240,8 @@ function tickPlay(dt, now) {
     const r = srv.root.position, dx = s.runX - r.x, dz = s.runZ - r.z, left = Math.max(.05, s.meet - (t - s.path.arrive)), k = Math.min(1, dt / left);
     r.x += dx * k; r.z += dz * k; srv.run = Math.max(-1, Math.min(1, dx * 1.2));
   } else srv.run *= .85;
-  srv.update(t, s.tx, ball.position, clock, dt);
+  srv.aside = s.aside && s.rt > .7 ? 1 : 0; srv.roll += ((s.result === 'ace' && g.m.tell && s.rt > .3 ? .2 : 0) - srv.roll) * Math.min(1, dt * 5);
+  srv.update(t, s.tx, ball.position, clock, dt); tickFace(dt);
   bodyShadow.position.set(srv.root.position.x, .012, srv.root.position.z + .15);
   if (s.flick) s.lunge += dt * s.scale;
   me.root.visible = myShadow.visible = true; me.update(s, clock, dt * s.scale, ball.position); myShadow.position.set(me.root.position.x, .012, me.root.position.z - .12);
@@ -236,7 +261,11 @@ function tickPlay(dt, now) {
   if (Math.abs(cam.fov - fov) > .01) { cam.fov = fov; cam.updateProjectionMatrix(); }
   if (t < .02 && t > -CFG.tossTime - .5) view.shade(srv.root.position.x, srv.root.position.z); else view.shade(me.root.position.x, me.root.position.z);
 
-  if (s.result && (s.rt += dt) >= CFG.resultTime) { g.n++; nextServe(); }
+  if (s.result) {
+    s.rt += dt;
+    if (g.end && !s.told && s.rt > CFG.resultTime - .5) { s.told = true; $('say1').textContent = g.end === 'break' ? tr.brk : tr.held; $('say2').textContent = ''; $('say').className = 'on ' + (g.end === 'break' ? 'ace' : ''); }
+    if (s.rt >= CFG.resultTime + (g.end ? CFG.gameTime : 0)) { g.n++; nextServe(); }
+  }
 }
 const look = new THREE.Vector3(CFG.serverX, 1.75, CFG.serverZ);
 
@@ -249,16 +278,19 @@ function frame(now) {
   if (paused || screen === 'result' || screen === 'how') return;
   const dt = Math.min(.1, Math.max(0, raw)); clock += dt;
   if (screen === 'title') tickTitle(dt); else { tickPlay(dt, now); view.pace(raw); }
-  if (screen === 'title' || screen === 'play') view.render();
+  if (screen === 'title') view.render(); else if (screen === 'play') view.render(ring);
 }
 
 /* ---------- 結果とシェア ---------- */
 let sum;
 function finish() {
   const served = g.reads.length, spot = spottedAt(g.reads), top = g.aces.reduce((m, a) => Math.max(m, a.kmh), 0);
-  sum = { served, spot, aces: g.aces.length };
-  $('rN').textContent = g.aces.length; $('rT').textContent = `/${served}`;
+  const m = g.m, done = Math.min(CFG.games, m.game + (g.end ? 1 : 0)), won = m.won + (g.end === 'break' ? 1 : 0);
+  sum = { served, spot, aces: g.aces.length, won, kept: !!spot && m.tell && done >= CFG.games };
+  $('rN').textContent = won; $('rT').textContent = `/${CFG.games}`;
   $('rS').textContent = spot ? fill(tr.spot, spot) : tr.nospot;
+  $('rG').hidden = !(m.goneAt || sum.kept); $('rG').textContent = m.goneAt ? fill(tr.gone, m.goneAt) : tr.kept;
+  $('rA').textContent = `${g.aces.length}/${served}`;
   $('rF').hidden = !top; $('rK').textContent = `${top} km/h`;
   // エースの軌道。上が相手側
   const X = x => (60 + x * 9).toFixed(1), Y = z => (118 + z * 9).toFixed(1);
@@ -266,7 +298,7 @@ function finish() {
   $('panel').hidden = true; $('copy').textContent = tr.copy;
   hush(.25, .6); show('result');
 }
-const shareText = () => `${tr.title}\n${tr.ace} ${sum.aces}/${sum.served}\n${sum.spot ? fill(tr.spot, sum.spot) + '\n' : ''}${tr.cta}\n${CFG.hashtag}`;
+const shareText = () => `${tr.title}\n${tr.brk} ${sum.won}/${CFG.games}｜${tr.ace} ${sum.aces}\n${sum.spot ? fill(tr.spot, sum.spot) + '\n' : ''}${sum.kept ? tr.kept + '\n' : ''}${tr.cta}\n${CFG.hashtag}`;
 $('share').onclick = async () => {
   const text = shareText();
   if (touch && navigator.share) {
@@ -291,9 +323,9 @@ let mute = store.get('mute') === '1';
 const drawMute = () => { setMuted(mute); $('mute').setAttribute('aria-pressed', String(!mute)); $('mute').classList.toggle('off', mute); };
 $('mute').onclick = () => { mute = !mute; store.set('mute', mute ? '1' : '0'); drawMute(); };
 $('start').onclick = $('again').onclick = () => { wake(); newGame(); };
-$('howto').onclick = () => { show('how'); $('back').focus(); };
+$('howto').onclick = () => { show('how'); $('how').scrollTop = 0; $('back').focus({ preventScroll: true }); };
 $('back').onclick = () => show('title');
-$('home').onclick = () => { srv.reset(); hush(0); show('title'); };
+$('home').onclick = () => { srv.reset(); srv.roll = 0; hush(0); show('title'); };
 $('quit').onclick = () => { if (g.reads.length) finish(); else $('home').onclick(); };
 
 // 画面を離れたら止め、戻ったら同じ1本を最初から
@@ -304,11 +336,11 @@ document.addEventListener('visibilitychange', () => {
 });
 
 /* ---------- 準備。終わるまで始められない ---------- */
-try { loadAudio(); } catch (e) { console.warn('音を用意できない端末です', e); }
+try { await loadAudio(); } catch (e) { console.warn('音を用意できない端末です', e); }
 drawMute();
-trail.visible = true; tickTitle(0); me.root.visible = true; view.r.compile(view.scene, cam); view.render(); trail.visible = false;
+trail.visible = true; tickTitle(0); me.root.visible = true; face.update(newMatch(), 0, .1); view.drawFace(); view.r.compile(view.scene, cam); view.render(); trail.visible = false;
 $('start').disabled = false; $('start').dataset.t = 'start'; $('start').textContent = tr.start;
 show('title'); requestAnimationFrame(frame);
 
 // 自動の確認用
-if (new URLSearchParams(location.search).has('debug')) window.__ra = { get s() { return s; }, get g() { return g; }, get fov() { return cam.fov; }, view, srv, me, finish: () => finish(), CFG };
+if (new URLSearchParams(location.search).has('debug')) window.__ra = { get s() { return s; }, get g() { return g; }, get fov() { return cam.fov; }, view, srv, me, face, tickFace, finish: () => finish(), CFG };

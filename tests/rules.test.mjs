@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CFG } from '../js/config.js';
 import { serve } from '../js/physics.js';
-import { drawSide, judge, speedOf, spottedAt, stance } from '../js/rules.js';
+import { drawSide, judge, newMatch, nextGame, score, speedOf, spottedAt, stance } from '../js/rules.js';
 import { LANGS, T } from '../js/i18n.js';
 
 const from = { x: CFG.serverX, y: CFG.contactY, z: CFG.contactZ };
@@ -45,13 +45,36 @@ test('離し方', () => {
 test('見破った本数', () => {
   assert.equal(spottedAt([0, 1, 0, 1, 1, 1]), 4);
   assert.equal(spottedAt([1, 1, 0]), 0);
+  assert.equal(spottedAt([0, 1, 1, null, 1, 1]), 2);   // わざと外した球は飛ばす
+  assert.equal(spottedAt([1, 1, null, 1]), 0);
+});
+// 遊び方ごとに5ゲームを通す。癖がある間は読めて、消えた後は勘（当たりは半分）
+function play(hide, seed) {
+  let x = seed; const rnd = () => (x = (x * 16807) % 2147483647) / 2147483647;
+  const m = newMatch();
+  do { let end = ''; while (!end) end = score(m, hide(m, rnd) ? 'miss' : m.tell || rnd() < .5 ? 'ace' : 'miss'); } while (nextGame(m));
+  return m;
+}
+const watch = m => m.tell && m.her < 3 && m.doubt >= CFG.doubtFull * .45; // 顔が曇ったら外す
+const mean = f => { let n = 0; for (let i = 1; i <= 400; i++) n += play(f, i * 7919).won; return n / 400; };
+test('決め続けると、次のゲームから癖が消える', () => {
+  const m = newMatch(); let end = ''; for (let i = 0; i < 4; i++) { assert.ok(m.tell); end = score(m, 'ace'); }
+  assert.equal(end, 'break'); assert.equal(m.tell, true); nextGame(m); assert.equal(m.tell, false); assert.equal(m.goneAt, 2); assert.equal(m.won, 1);
+});
+test('わざと外すと疑いが下がり、癖が残る', () => {
+  const m = play(watch, 1);
+  assert.equal(m.tell, true); assert.equal(m.won, CFG.games);
+});
+test('隠した人の方が、隠さない人より多くブレークする', () => {
+  const open = mean(() => false), hide = mean(watch);
+  assert.ok(hide - open > 1, `${hide} / ${open}`);
 });
 test('20言語がすべてそろっている', () => {
   assert.equal(LANGS.length, 20);
   const keys = Object.keys(T.ja).sort();
   for (const [c] of LANGS) {
     assert.deepEqual(Object.keys(T[c]).sort(), keys, c);
-    for (const k of keys) assert.ok(k === 'how' ? T[c].how.length === 5 && T[c].how.every(Boolean) : T[c][k], `${c}.${k}`);
-    assert.ok(T[c].spot.includes('{n}') && T[c].how[4].includes('{n}'), c);
+    for (const k of keys) assert.ok(k === 'how' ? T[c].how.length === 6 && T[c].how.every(Boolean) : T[c][k], `${c}.${k}`);
+    assert.ok(T[c].spot.includes('{n}') && T[c].how[4].includes('{n}') && T[c].gone.includes('{n}'), c);
   }
 });

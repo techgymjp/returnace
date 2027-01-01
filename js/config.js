@@ -3,11 +3,17 @@ export const CFG = {
   url: 'https://techgymjp.github.io/returnace/',
   hashtag: '#techgym',
 
-  // 1回の遊び。200キロを3本受けたところで終わる
-  serves: 27,
+  // 1回の遊び
+  games: 5, points: 4,     // 4点先取のゲームを5つ。自分の点になるのはリターンエースだけ
   speedStart: 120, speedStep: 10, speedEvery: 3, speedMax: 200,
   maxSameSide: 3,          // 同じコースが続いてよい本数
   resultTime: 2.0,         // 結果を見せてから次の1本まで
+  gameTime: 1.6,           // ゲームが終わった時に足す時間
+
+  // 疑い。いっぱいになると、次のゲームから癖が消える。数字は画面に出さない
+  doubtFull: 7,
+  doubtAce: 1.5, doubtStreak: 0.75,  // エースで増える量と、続けた時の上乗せ
+  doubtMiss: -2, doubtFloat: -1.5, doubtReturned: -1, doubtPassed: -0.5, // 逆へ振る、浮かせる、返すだけ、見送る
 
   // 相手の動き（打つ瞬間を0とする）
   bounces: 2, bounceTime: 0.42,
@@ -43,6 +49,7 @@ export const CFG = {
   serverX: 0.5, serverZ: -11.95, contactY: 2.78, contactZ: -11.55,
   hitZ: 12.4, eyeX: -2.9, playerZ: 12.95, reach: 0.92,   // reach: 体の中心から球を打つ所まで
   camZ: 18.0, camY: 2.15, camSide: -0.5,                  // 返す人の後ろのカメラ
+  faceX: -6, faceY: 2.4, faceZ: 5,                        // 相手が助けを求めて見る、陣営の方向
   fovWait: 29, fovHold: 15.5, fovHit: 50,
   wide: { x: -3.55, z: 5.5 }, middle: { x: -0.4, z: 5.8 },
 

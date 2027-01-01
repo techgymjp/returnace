@@ -22,11 +22,11 @@ const load = (url, srgb = true) => new Promise((ok, ng) => new THREE.TextureLoad
 
 export async function build(canvas) {
   const touch = matchMedia('(pointer: coarse)').matches;
-  const [courtT, grainT, crowdT] = await Promise.all([load('assets/court.webp'), load('assets/grain.webp', false), load('assets/crowd.webp')]);
+  const [courtT, grainT, peopleT, wallT, skyT] = await Promise.all([load('assets/court.webp'), load('assets/grain.webp', false), load('assets/people.webp'), load('assets/wall.webp'), load('assets/sky.webp')]);
   const r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false });
   r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = .92; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
   let dpr = Math.min(devicePixelRatio || 1, touch ? CFG.dprTouch : CFG.dprMouse);
-  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, .3, 120);
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, .3, 160);
   scene.background = new THREE.Color(0xa9c0d6);
   scene.add(new THREE.HemisphereLight(0xd8e4f2, 0xa98a76, 2.3));
   const sun = new THREE.DirectionalLight(0xffe8cb, 3.0); sun.position.set(-11, 15, 11); scene.add(sun); scene.add(sun.target);
@@ -56,18 +56,46 @@ export async function build(canvas) {
   box(0, .46, .015, .05, .9, .01, C.line); box(-6.42, .54, 0, .09, 1.1, .09, 0x20282c); box(6.42, .54, 0, .09, 1.1, .09, 0x20282c);
 
   // 奥の壁は、トスの頂点より必ず高くする（球が客席に紛れないように）
-  const wt = tex(1024, 128, (x, W, H) => { const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#2c4450'); g.addColorStop(1, '#1d2f38'); x.fillStyle = g; x.fillRect(0, 0, W, H); x.fillStyle = 'rgba(0,0,0,.28)'; for (let i = 0; i < 12; i++) x.fillRect(i * W / 12, 0, 2, H); x.fillStyle = 'rgba(255,255,255,.05)'; for (let i = 0; i < 12; i++) x.fillRect(i * W / 12 + 2, 0, 1.5, H); });
-  wt.wrapS = THREE.RepeatWrapping; wt.repeat.x = 1.5;
-  const wall = (x, y, z, ry, W, H) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: wt })); m.position.set(x, y, z); m.rotation.y = ry; still(m); };
-  wall(0, 2.7, -19, 0, 40, 5.4); box(0, 5.43, -18.98, 40, .1, .16, 0xc9ccca);
-  wall(-15, 1.2, 0, Math.PI / 2, 60, 2.4); wall(15, 1.2, 0, -Math.PI / 2, 60, 2.4); box(-15, 2.44, 0, .16, .1, 60, 0xc9ccca); box(15, 2.44, 0, .16, .1, 60, 0xc9ccca);
-  crowdT.wrapS = THREE.RepeatWrapping; crowdT.anisotropy = an;
-  const stand = (x, y, z, ry, n) => { const g = new THREE.PlaneGeometry(17.92 * n, 6.33), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setX(i, u.getX(i) * n + .13); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: crowdT, toneMapped: false })); m.position.set(x, y, z); m.rotation.y = ry; still(m); };
-  stand(0, 8.6, -21, 0, 2.6); stand(-17.5, 5.5, 0, Math.PI / 2, 3.4); stand(17.5, 5.5, 0, -Math.PI / 2, 3.4);
-  const roof = (x, y, z, W, H, D) => still(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(W, H, D), new THREE.MeshBasicMaterial({ color: 0x7d8b94 })))).position.set(x, y, z);
-  roof(0, 12.1, -19.6, 50, .45, 4); roof(-17, 9.0, 0, 4, .35, 64); roof(17, 9.0, 0, 4, .35, 64); scene.children.forEach(o => { if (!o.matrixAutoUpdate) o.updateMatrix(); });
-  const sky = new THREE.Mesh(new THREE.PlaneGeometry(220, 60), new THREE.MeshBasicMaterial({ toneMapped: false, map: tex(256, 128, (x, W, H) => { const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#5f8fc0'); g.addColorStop(.7, '#a9c6de'); g.addColorStop(1, '#dbe3e4'); x.fillStyle = g; x.fillRect(0, 0, W, H); for (let i = 0; i < 90; i++) { const a = Math.random() * W, c = 45 + Math.random() * 55, q = 8 + Math.random() * 20, d = x.createRadialGradient(a, c, 0, a, c, q); d.addColorStop(0, 'rgba(255,255,255,.12)'); d.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = d; x.fillRect(a - q, c - q * .4, q * 2, q * .8); } }) }));
-  sky.position.set(0, 30, -60); still(sky);
+  const wall = (x, y, z, ry, W, H) => { const g = new THREE.PlaneGeometry(W, H), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setX(i, u.getX(i) * W / 8); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: wallT })); m.position.set(x, y, z); m.rotation.y = ry; still(m); };
+  wallT.wrapS = THREE.RepeatWrapping; wallT.anisotropy = an;
+  const BY = 5.4, SY = 2.4, BZ = -19, SX = 15.5, RISE = .46, RUN = .84, N = 17, B0 = Math.round((BY - SY) / RISE);
+  wall(0, BY / 2, BZ, 0, 60, BY); wall(-SX, SY / 2, 0, Math.PI / 2, 60, SY); wall(SX, SY / 2, 0, -Math.PI / 2, 60, SY);
+  box(0, BY + .03, BZ + .02, 60, .09, .16, 0xaeb4b4); box(-SX, SY + .04, 0, .16, .09, 60, 0xaeb4b4); box(SX, SY + .04, 0, .16, .09, 60, 0xaeb4b4);
+
+  // 客席：奥へ段々に高くなる。上の段ほど屋根の陰に沈む
+  const P = [], UV = [], CO = [], IX = [], fp = [], fc = [], fi = [], eyeAt = new THREE.Vector3(CFG.eyeX, CFG.camY, CFG.camZ), rnd = (a, b) => a + Math.random() * (b - a);
+  const shadeAt = r => { const k = Math.max(0, Math.min(1, (r - 3) / 7)); return 1 - .86 * k * k * (3 - 2 * k); };
+  const quad = (a, b, c, d, col) => { const n = fp.length / 3; for (const p of [a, b, c, d]) { fp.push(...p); fc.push(...col); } fi.push(n, n + 1, n + 2, n, n + 2, n + 3); };
+  const seatMan = (x, y, z, side, light) => {
+    const n = P.length / 3, ry = Math.atan2(eyeAt.x - x, eyeAt.z - z), cx = Math.cos(ry), sz = -Math.sin(ry), w = .36, k = (Math.random() * 48) | 0, u0 = (k % 16) / 16, row = (k / 16 | 0) + (side ? 3 : 0), v1 = 1 - row / 6, v0 = v1 - .66 / 6, flip = side > 0 || (!side && Math.random() < .5), L = light * rnd(.95, 1.3), h = .9;
+    for (const [i, j] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { P.push(x + cx * w * i, y + j * h, z + sz * w * i); UV.push(u0 + ((i > 0) !== flip ? 1 : 0) / 16, j ? v1 : v0); CO.push(L, L * .99, L * .98); }
+    IX.push(n, n + 1, n + 2, n, n + 2, n + 3);
+  };
+  const STEP = [.20, .215, .225], RISER = [.085, .12, .15];
+  for (let r = 0; r < N; r++) {
+    const d = r * RUN, y = SY + r * RISE, L = shadeAt(r), c = STEP.map(v => v * L), q = RISER.map(v => v * L), z0 = r < B0 ? BZ : BZ - (r - B0 + 1) * RUN;
+    for (const s of [-1, 1]) { // 横
+      const x = s * (SX + .1 + d), x2 = s * (SX + .1 + d + RUN);
+      quad([x, y, z0], [x, y, 16], [x2, y, 16], [x2, y, z0], c); quad([x2, y, z0], [x2, y, 16], [x2, y + RISE, 16], [x2, y + RISE, z0], q);
+      for (let z = z0 + .6, i = 0; z < 9; z += .56, i++) { if (i % 17 === 16 || Math.random() < .12) continue; seatMan(x + s * .5, y + .34, z + rnd(-.05, .05), s, L); }
+    }
+    if (r >= B0) { // 正面
+      const L = shadeAt(r - B0 + 1.5), c = STEP.map(v => v * L), q = RISER.map(v => v * L);
+      const z = BZ - .1 - (r - B0) * RUN, X = SX + .1 + d + RUN; quad([-X, y, z], [X, y, z], [X, y, z - RUN], [-X, y, z - RUN], c); quad([-X, y, z - RUN], [X, y, z - RUN], [X, y + RISE, z - RUN], [-X, y + RISE, z - RUN], q);
+      for (let x = -X + .8, i = 0; x < X - .6; x += .56, i++) { if (i % 17 === 9 || Math.random() < .12) continue; seatMan(x + rnd(-.05, .05), y + .34, z - .5, 0, L); }
+    }
+  }
+  const top = SY + N * RISE, far = BZ - (N - B0) * RUN - .2, out = SX + .1 + N * RUN, dark = [.012, .016, .02];
+  quad([-out, top, far], [out, top, far], [out, top + 5, far], [-out, top + 5, far], dark); for (const s of [-1, 1]) quad([s * out, top, far], [s * out, top, 16], [s * out, top + 5, 16], [s * out, top + 5, far], dark);
+  // 屋根：下の面は暗く、ふちだけ明るい
+  const ry = top + 2.3, rz = BZ - 2.2, rx = SX + 3.4, lip = [.30, .33, .35], under = [.02, .026, .032];
+  quad([-60, ry, rz], [60, ry, rz], [60, ry + .6, far - 2], [-60, ry + .6, far - 2], under); quad([-rx, ry, rz + .01], [rx, ry, rz + .01], [rx, ry + .75, rz], [-rx, ry + .75, rz], lip);
+  for (const s of [-1, 1]) { quad([s * rx, ry, rz], [s * rx, ry, 30], [s * 60, ry + .6, 30], [s * 60, ry + .6, rz], under); quad([s * (rx - .01), ry, rz], [s * (rx - .01), ry, 30], [s * rx, ry + .75, 30], [s * rx, ry + .75, rz], lip); }
+  for (let x = -16; x <= 16; x += 4) quad([x - .35, ry - .16, rz + .05], [x + .35, ry - .16, rz + .05], [x + .35, ry - .02, rz + .05], [x - .35, ry - .02, rz + .05], [1.6, 1.55, 1.4]); // 照明
+  const geo = (p, c, i, u) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); if (u) g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setIndex(i); return g; };
+  still(new THREE.Mesh(geo(fp, fc, fi), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+  peopleT.anisotropy = 4; still(new THREE.Mesh(geo(P, CO, IX, UV), new THREE.MeshBasicMaterial({ map: peopleT, vertexColors: true, alphaTest: .4, alphaToCoverage: true, side: THREE.DoubleSide })));
+  const sky = new THREE.Mesh(new THREE.PlaneGeometry(240, 90), new THREE.MeshBasicMaterial({ toneMapped: false, map: skyT })); sky.position.set(0, 42, -80); still(sky);
   // 審判の椅子
   for (const [x, z] of [[-7.5, -.35], [-7.5, .35], [-8.3, -.35], [-8.3, .35]]) box(x, .95, z, .05, 1.9, .05, 0xd8dad8);
   box(-7.9, 1.9, 0, .9, .06, .8, 0x2a5358); box(-8.32, 2.3, 0, .06, .8, .8, 0x2a5358);
@@ -95,5 +123,14 @@ export async function build(canvas) {
     if (dt > .1) return; sum += dt;
     if (++n === 45) { if (sum / n > CFG.slowFrame) { if (dpr > 1) { dpr = Math.max(1, dpr - .25); resize(); } else if (sun.castShadow) sun.castShadow = false; } sum = n = 0; }
   }
-  return { r, scene, cam, ball, trail, ballShadow, bodyShadow, myShadow, shade, pace, render: () => r.render(scene, cam) };
+  // 表情の小窓。小さな絵に描いてから、画面の端へ丸く貼る
+  const faceT = new THREE.WebGLRenderTarget(224, 224, { samples: 4, type: THREE.HalfFloatType }), fs = new THREE.Scene(), fcam = new THREE.PerspectiveCamera(19, 1, .2, 9), hud = new THREE.Scene(), hcam = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1);
+  fs.background = new THREE.Color(0x2b4652); fs.add(new THREE.HemisphereLight(0xe6edf5, 0xa98a76, 2.6)); const key = new THREE.DirectionalLight(0xffe8cb, 2.7); key.position.set(-2, 2.6, 3.4); fs.add(key); fcam.position.set(.10, 1.60, 1.42); fcam.lookAt(0, 1.535, 0);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(.5, 48), new THREE.MeshBasicMaterial({ map: faceT.texture, depthTest: false, depthWrite: false })); hud.add(disc);
+  function drawFace() { r.setRenderTarget(faceT); r.render(fs, fcam); r.setRenderTarget(null); }
+  function render(at) {
+    r.render(scene, cam); if (!at) return;
+    hcam.right = canvas.clientWidth; hcam.top = canvas.clientHeight; hcam.updateProjectionMatrix(); disc.position.set(at.x, canvas.clientHeight - at.y, 0); disc.scale.setScalar(at.d); r.autoClear = false; r.render(hud, hcam); r.autoClear = true;
+  }
+  return { r, faceScene: fs, drawFace, scene, cam, ball, trail, ballShadow, bodyShadow, myShadow, shade, pace, render };
 }

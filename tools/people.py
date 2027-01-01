@@ -49,7 +49,16 @@ def body(g, race, muscle, height, extra=()):
     s = height / np.ptp(v[ids, 1]); v *= s
     v[:, 1] -= v[ids, 1].min(); v[:, 2] -= v[np.unique(np.concatenate(F['joint-pelvis']))].mean(0)[2]
     J = {k[6:]: v[np.unique(np.concatenate(f))].mean(0) for k, f in F.items() if k.startswith('joint-')}
+    body.scale = .1 * s
     return v, J
+
+U = 'expression/units/caucasian/'
+FACES = {   # 相手の表情。口を結ぶ動きは、のちの癖と紛れるので使わない
+  'doubt': {'eyebrows-left-down': 1, 'eyebrows-right-up': .9, 'eyebrows-right-extern-up': .9, 'eye-left-slit': .8, 'eye-right-slit': .35, 'mouth-corner-puller': -.25},
+  'alarm': {'eyebrows-left-down': 1.1, 'eyebrows-right-down': 1.1, 'eye-left-slit': .7, 'eye-right-slit': .7, 'nose-compression': .5, 'mouth-depression-retraction': .7},
+  'relief': {'mouth-corner-puller': 1.0, 'eyebrows-left-up': .45, 'eyebrows-right-up': .45, 'eye-left-slit': .3, 'eye-right-slit': .3},
+  'blink': {'eye-left-closure': 1, 'eye-right-closure': 1},
+}
 
 def curl(v, J, side, amount):
     """指を曲げる。形に焼き込む"""
@@ -117,9 +126,13 @@ def paint(o, fn):
     a = o.data.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT')
     n = [v.normal for v in o.data.vertices]
     for i, v in enumerate(o.data.vertices): c = np.clip(fn(v.co, n[i]), 0, 1); a.data[i].color = (*[float(x) for x in c], 1)
-def decimate(o, ratio):
+def decimate(o, ratio, keep=None):
+    """keep が真の所は、面を粗くしない"""
     if ratio >= 1: return
-    m = o.modifiers.new('d', 'DECIMATE'); m.ratio = ratio; m.use_symmetry = False
+    m = o.modifiers.new('d', 'DECIMATE'); m.ratio = ratio
+    if keep:
+        g = o.vertex_groups.new(name='thin'); g.add([v.index for v in o.data.vertices if not keep(v.co)], 1, 'REPLACE'); m.vertex_group = 'thin'; m.vertex_group_factor = 10
+    m.use_symmetry = False # m.use_symmetry = False
     bpy.context.view_layer.objects.active = o; bpy.ops.object.modifier_apply(modifier='d')
 
 def person(kind):
@@ -131,7 +144,7 @@ def person(kind):
     skin = srgb('b98260') if fem else srgb('c79371'); hairc = srgb('2b1c15') if fem else srgb('1d1714')
     top = srgb('f3f1ea') if fem else srgb('24507d'); low = srgb('28374f') if fem else srgb('ecebe6'); shoe = srgb('f2f0ec')
     eye = (J['l-eye'] + J['r-eye']) / 2; hipY = J['l-upper-leg'][1]; kneeY = J['l-knee'][1]; ankY = J['l-ankle'][1]
-    parts = []
+    parts = []; base0 = v.copy()
     bodyF = F['body']; C = lambda f: v[f].mean(0)
     armT = {s: (J[f'{s}-shoulder'], J[f'{s}-elbow'] - J[f'{s}-shoulder']) for s in 'lr'}
     def at(p, s): a, d = armT[s]; return float((np.array(p) - a) @ d / (d @ d))
@@ -163,7 +176,8 @@ def person(kind):
         for s in (1, -1):  # まぶたの際
             d = np.linalg.norm((q - np.array([s * abs(J['l-eye'][0]), eye[1] + .004, eye[2] + .012])) * [1, 1.7, 1]); c = c * (1 - .28 * math.exp(-(d / .016) ** 2))
         return c
-    paint(o, skinC); decimate(o, .5)
+    paint(o, skinC); decimate(o, .5, (lambda p: p.y > eye[1] - .085 and p.z > eye[2] - .045) if fem else None)
+    if fem: o.vertex_groups.remove(o.vertex_groups['thin'])
     tv = BVHTree.FromPolygons([tuple(x) for x in v[:13380]], bodyF)
     tights = [f for f in F['helper-tights']]
     # 上着
@@ -270,12 +284,12 @@ def person(kind):
         o = make('brow', np.array(vs), fs, ww); paint(o, lambda p, n: hairc * 1.1); parts.append(o)
     # 髪。頭の面を持ち上げ、筋を入れる
     headY = J['neck'][1] + .03; front = eye[1] + .068; back = eye[1] - (.075 if fem else .07); zf = eye[2] + .02; zb = eye[2] - .17
-    line = lambda z: back + (front - back) * smoothstep(zb + .04, zf, z) ** (1.4 if fem else 1.0)
+    line = lambda z: back + (front - back) * (smoothstep(eye[2] - .075, eye[2] - .012, z) if fem else smoothstep(zb + .04, zf, z))
     earz = eye[2] - .085
     o = make('hair', v, [f for f in bodyF if C(f)[1] > back - .01 and C(f)[1] > headY])
     def f(bm):
         bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=1, use_grid_fill=True)
-        drop(bm, lambda c: c.y < line(c.z) or (abs(c.x) > .068 and c.y < eye[1] + .034 and c.z > earz - .035))
+        drop(bm, lambda c: c.y < line(c.z) or (fem and c.y < eye[1] - .03 and c.z > earz - .05) or (abs(c.x) > .068 and c.y < eye[1] + (.006 if fem else .034) and c.z > earz - (.026 if fem else .035)))
         smooth(bm, 4)
         for _ in range(5): bmesh.ops.smooth_vert(bm, verts=[q for q in bm.verts if q.is_boundary], factor=.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
         c0 = Vector((0, eye[1] + .03, eye[2] - .085))
@@ -332,10 +346,36 @@ def person(kind):
     for o in parts:
         o.data.materials.clear(); o.data.materials.append(mat); a = o.data.color_attributes.new('AO', 'FLOAT_COLOR', 'POINT'); o.data.color_attributes.active_color = a; o.select_set(True)
     bpy.context.view_layer.objects.active = parts[0]
+    for o in parts:  # 眉の影を肌に焼き付けない
+        if o.name.startswith('brow'):
+            o.select_set(False); o.hide_render = True
+            for x in o.data.color_attributes['AO'].data: x.color = (.95, .95, .95, 1)
     bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
-    export(kind, parts, J); return parts, J
+    for o in parts: o.hide_render = False
+    export(kind, parts, J, base0 if fem else None, tv); return parts, J
 
-def export(kind, parts, J):
+def face_moves(parts, v, tv):
+    """表情ごとの頂点の動き。間引いた後の顔へ、元の面の動きを写す"""
+    from mathutils.kdtree import KDTree
+    D = {k: sum(w * target(U + t) for t, w in m.items()) * body.scale for k, m in FACES.items()}
+    kd = KDTree(len(v)); [kd.insert(Vector(p), i) for i, p in enumerate(v)]; kd.balance(); out = []
+    c = {s: v[np.unique(np.concatenate(F[f'helper-{s}-eye']))].mean(0) for s in 'lr'}
+    for o in parts:
+        n = o.name.split('.')[0]; d = np.zeros((len(D) + 1, len(o.data.vertices), 3))
+        for i, q in enumerate(o.data.vertices):
+            p = np.array(q.co)
+            if n in ('skin', 'brow'):
+                hit = tv.find_nearest(q.co); ids = F['body'][hit[2]]; w = 1 / (np.linalg.norm(v[ids] - np.array(hit[0]), axis=1) + 1e-4); w /= w.sum()
+                for k, m in enumerate(D.values()): d[k, i] = w @ m[ids]
+            elif n == 'lash':
+                j = kd.find(q.co)[1]
+                for k, m in enumerate(D.values()): d[k, i] = m[j]
+            elif n == 'eye':  # 横目
+                e = c['l' if p[0] > 0 else 'r']; a = .42; r = p - e; d[-1, i] = np.array([r[0] * math.cos(a) + r[2] * math.sin(a), r[1], -r[0] * math.sin(a) + r[2] * math.cos(a)]) - r
+        out.append(d)
+    return list(D) + ['side'], np.concatenate(out, 1)
+
+def export(kind, parts, J, v0=None, tv=None):
     P, N_, C_, SI, SW, I, base = [], [], [], [], [], [], 0
     for o in parts:
         me = o.data; me.calc_loop_triangles(); n = len(me.vertices)
@@ -355,11 +395,15 @@ def export(kind, parts, J):
     for S in 'LR':
         s = S.lower(); jn.update({'cla' + S: s + '-clavicle', 'ua' + S: s + '-shoulder', 'fa' + S: s + '-elbow', 'ha' + S: s + '-hand', 'th' + S: s + '-upper-leg', 'ca' + S: s + '-knee', 'ft' + S: s + '-ankle'})
     head = {'v': base, 'i': len(I), 'lo': lo.round(5).tolist(), 'hi': hi.round(5).tolist(), 'bones': BONES, 'joints': [np.round(J[jn[b]], 4).tolist() for b in BONES], 'grip': {S: np.round((J[f'{S.lower()}-finger-3-1'] * .62 + J[f'{S.lower()}-hand'] * .38), 4).tolist() for S in 'LR'}}
+    extra = []
+    if v0 is not None:
+        names, d = face_moves(parts, v0, tv); ids = np.nonzero(np.abs(d).max((0, 2)) > 5e-5)[0]; d = d[:, ids]; sc_ = float(np.abs(d).max())
+        head['faces'] = names; head['fn'] = len(ids); head['fs'] = sc_; extra = [ids.astype('<u2'), np.round(d / sc_ * 32767).astype('<i2')]; print('face', len(ids), {k: round(float(np.abs(x).max() * 1000), 1) for k, x in zip(names, d)}, 'mm')
     h = json.dumps(head, separators=(',', ':')).encode(); h += b' ' * (-(len(h) + 4) % 4)
     n8 = np.zeros((base, 4), 'i1'); n8[:, :3] = np.round(N_ * 127)
     with open(f'{OUT}/{kind}.bin', 'wb') as f:
         f.write(struct.pack('<I', len(h)) + h)
-        for a in (q, n8, np.round(np.array(C_) * 255).astype('u1'), np.array(SI, 'u1'), np.array(SW, 'u1'), np.array(I, '<u2')): f.write(a.tobytes())
+        for a in (q, n8, np.round(np.array(C_) * 255).astype('u1'), np.array(SI, 'u1'), np.array(SW, 'u1'), np.array(I, '<u2'), *extra): f.write(a.tobytes())
     print(kind, base, 'verts', len(I) // 3, 'tris', os.path.getsize(f'{OUT}/{kind}.bin') // 1024, 'KB')
 
 def preview(path, parts, J):

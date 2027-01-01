@@ -1,4 +1,4 @@
-// 音は起動時にすべて波形として作り終える。遊んでいる間の読み込みはない
+// 音は起動時にすべて用意し終える。打球や足音は波形を作り、観客の声は録音を読む
 const R = 24000, bufs = {};
 let ctx, master, crowd, muted = false;
 
@@ -8,16 +8,7 @@ function make(name, sec, fn) {
 }
 const noise = () => Math.random() * 2 - 1;
 
-function bandCrowd(d, lo, hi) { // 低域と高域を削った雑音で、人のざわめきを作る
-  let a = 0, b = 0, w = 0;
-  for (let i = 0; i < d.length; i++) {
-    const n = noise(); a += (n - a) * hi; b += (a - b) * lo;
-    if (i % 1600 === 0) w = 0.75 + Math.random() * 0.5;
-    d[i] = (a - b) * w;
-  }
-}
-
-export function loadAudio() {
+export async function loadAudio() {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   ctx = new AC({ latencyHint: 'interactive' });
@@ -28,9 +19,11 @@ export function loadAudio() {
   make('bounce', 0.14, d => { for (let i = 0; i < d.length; i++) { const t = i / R; d[i] = Math.sin(6.283 * (170 - 300 * t) * t) * Math.exp(-t * 38) * 0.8 + noise() * Math.exp(-t * 150) * 0.2; } });
   make('step', 0.12, d => { let a = 0; for (let i = 0; i < d.length; i++) { const t = i / R; a += (noise() - a) * 0.35; d[i] = a * Math.sin(Math.PI * Math.min(1, t / 0.12)) * 0.7; } });
   make('whiff', 0.22, d => { let a = 0; for (let i = 0; i < d.length; i++) { const u = i / d.length; a += (noise() - a) * (0.08 + 0.35 * u); d[i] = a * Math.sin(Math.PI * u) * 0.9; } });
-  make('cheer', 2.2, d => { bandCrowd(d, 0.09, 0.5); for (let i = 0; i < d.length; i++) { const t = i / R; d[i] *= Math.min(1, t / 0.12) * Math.exp(-t * 1.3) * 2.6; if (Math.random() < 0.004) for (let k = 0; k < 90 && i + k < d.length; k++) d[i + k] += noise() * Math.exp(-k / 18) * 0.5 * Math.exp(-t * 0.9); } });
-  make('crowd', 3, d => { bandCrowd(d, 0.05, 0.22); const f = 4800; for (let i = 0; i < f; i++) { const u = i / f; d[d.length - f + i] = d[d.length - f + i] * (1 - u) + d[i] * u * 0.98; } });
   crowd = ctx.createGain(); crowd.gain.value = 0; crowd.connect(master);
+  // 観客の音が読めなくても、遊びは止めない
+  await Promise.all(['cheer', 'clap', 'ooh', 'murmur'].map(async n => {
+    try { const r = await fetch(`assets/${n}.mp3`); if (!r.ok) throw r.status; const a = await r.arrayBuffer(); bufs[n] = await new Promise((ok, ng) => { const p = ctx.decodeAudioData(a, ok, ng); if (p && p.catch) p.catch(ng); }); } catch (e) { console.warn('音を読めません', n, e); }
+  }));
 }
 
 let looping = false;
@@ -38,14 +31,14 @@ let looping = false;
 export function wake() {
   if (!ctx) return;
   if (ctx.state !== 'running') ctx.resume().catch(() => {});
-  if (!looping) {
+  if (!looping && bufs.murmur) {
     looping = true;
-    const s = ctx.createBufferSource(); s.buffer = bufs.crowd; s.loop = true; s.connect(crowd); s.start();
+    const s = ctx.createBufferSource(); s.buffer = bufs.murmur; s.loop = true; s.loopStart = .5; s.loopEnd = 8.5; s.connect(crowd); s.start();
   }
 }
 export function sleep() { if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {}); }
 export function play(name, gain = 1, delay = 0, rate = 1) {
-  if (!ctx || ctx.state !== 'running') return;
+  if (!ctx || ctx.state !== 'running' || !bufs[name]) return;
   const s = ctx.createBufferSource(), g = ctx.createGain();
   s.buffer = bufs[name]; s.playbackRate.value = rate; g.gain.value = gain;
   s.connect(g); g.connect(master); s.start(ctx.currentTime + delay);

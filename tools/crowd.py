@@ -1,4 +1,4 @@
-"""客席の画像を作る。実行：python tools/crowd.py <MPFBのdataフォルダ> <出力png>。people.py の人体を座らせて並べる"""
+"""観客1人ずつの切り抜き画像を作る。実行：python tools/crowd.py <MPFBのdataフォルダ> <出力png>。上3段は正面、下3段は斜め向き。席の段と並べ方は js/scene.js"""
 import sys, math, random
 import numpy as np
 dst = sys.argv[2]; sys.argv = ['people', sys.argv[1], '/tmp', '/tmp', '']
@@ -19,7 +19,7 @@ for g, race, musc, hair in [('female', {'caucasian': 1}, {'average': 1}, 1), ('m
             for b in bones: M[b] = M[b] @ T
         for S, sg in (('L', 1), ('R', -1)):
             s = S.lower(); turn(['th' + S, 'ca' + S, 'ft' + S], J[s + '-upper-leg'], rx(-1.45)); turn(['ca' + S, 'ft' + S], J[s + '-knee'], rx(1.5))
-            turn(['ua' + S, 'fa' + S, 'ha' + S], J[s + '-shoulder'], rx(-.35 if pose == 0 else -.5) @ rz(-sg * .62)); turn(['fa' + S, 'ha' + S], J[s + '-elbow'], ax(np.array([-.7, -sg * .7, -sg * .45]), 1.15 if pose == 0 else 1.75))
+            turn(['ua' + S, 'fa' + S, 'ha' + S], J[s + '-shoulder'], rx(-.42 if pose == 0 else -.5) @ rz(-sg * (.74 if pose == 0 else .66))); turn(['fa' + S, 'ha' + S], J[s + '-elbow'], ax(np.array([-.7, -sg * .7, -sg * .45]), .62 if pose == 0 else 1.45))
         turn(['head'], J['head'], rx(.10)); 
         A = np.stack([M[b] for b in BONES]); vh = np.c_[v, np.ones(len(v))]; p = np.einsum('ij,jkl,il->ik', W, A, vh)[:, :3]
         eye = J['l-eye'][1]; hip = J['l-upper-leg'][1]; nk = J['neck']
@@ -33,7 +33,7 @@ for g, race, musc, hair in [('female', {'caucasian': 1}, {'average': 1}, 1), ('m
         nn = np.array([x.normal[:] for x in me0.data.vertices]); mm = mask[ids]
         for i, x in enumerate(me0.data.vertices):
             a.data[i].color = (*mm[i], 1); x.co += Vector(nn[i]) * float(mm[i, 0] * (.022 if hair else .013) + mm[i, 1] * .012 + mm[i, 2] * .008)
-        me0.vertex_groups.clear(); decimate(me0, .22)
+        me0.vertex_groups.clear(); decimate(me0, .4)
         for q in me0.data.polygons: q.use_smooth = True
         me0.data.transform(Matrix.Translation((0, -hip + .0, 0))); meshes.append((me0.data, race)); bpy.data.objects.remove(me0)
 
@@ -48,31 +48,21 @@ def person_mat():
     for k in range(3):
         mx = nt.nodes.new('ShaderNodeMix'); mx.data_type = 'RGBA'; nt.links.new(sp.outputs[k], mx.inputs[0]); nt.links.new(out, mx.inputs[6]); mx.inputs[7].default_value = (*[x ** 2.2 for x in srgb(c[k + 1])], 1); out = mx.outputs[2]
     nt.links.new(out, b.inputs['Base Color']); b.inputs['Roughness'].default_value = .75; return m, race
-mats = [person_mat() for _ in range(90)]
-sc = bpy.context.scene; ROWS, RISE, RUN, PITCH, WID = 12, .44, .82, .56, 17.92
-def box(c, s, m):
-    bpy.ops.mesh.primitive_cube_add(size=1, location=c); o = bpy.context.object; o.scale = s; o.data.materials.append(m); return o
-conc, seat = material('c', srgb('a7a49c')), material('s', srgb('2f6a70'), .5)
+# 横16人 x 縦6段。上3段が正面、下3段は同じ人の斜め向き
+COLS, ROWS, CW, CH = 16, 3, .72, 1.36
+sc = bpy.context.scene
 for r_ in range(ROWS):
-    y, z = r_ * RISE, -r_ * RUN; box((0, y - .5, z), (WID + 6, 1, RUN), conc)
-    n = round(WID / PITCH)
-    for i in range(n):
-        x = -WID / 2 + (i + .5) * PITCH
-        aisle = i in (10, 26)
-        for wrap in ([0] + ([WID] if i < 2 else []) + ([-WID] if i > n - 3 else [])):
-            if aisle: continue
-            box((x + wrap, y + .40, z - .05), (.46, .05, .42), seat); box((x + wrap, y + .64, z - .28), (.46, .42, .05), seat)
-        if aisle or random.random() < .07: continue
-        mt, race = random.choice(mats); me = random.choice([m for m in meshes if race in m[1]])[0]
-        key = me.name + mt.name; me2 = bpy.data.meshes.get(key) or me.copy(); me2.name = key; me2.materials.clear(); me2.materials.append(mt)
-        k = random.uniform(.94, 1.05); dx, rot, lean = random.uniform(-.04, .04), random.uniform(-.3, .3), random.uniform(-.08, .1)
-        for wrap in ([0] + ([WID] if i < 2 else []) + ([-WID] if i > n - 3 else [])):
-            o = bpy.data.objects.new('q', me2); sc.collection.objects.link(o); o.matrix_world = Matrix.Translation((x + wrap + dx, y + .50, z - .06)) @ Matrix.Rotation(rot, 4, 'Y') @ Matrix.Rotation(lean, 4, 'X') @ Matrix.Scale(k, 4)
-# 光はコートと同じ向き
-w = sc.world or bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; bg = next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND'); bg.inputs[0].default_value = (.55, .66, .82, 1); bg.inputs[1].default_value = .9
-l = bpy.data.objects.new('s', bpy.data.lights.new('s', 'SUN')); l.data.energy = 3.2; l.data.angle = .03; l.data.color = (1, .9, .76); sc.collection.objects.link(l); l.rotation_euler = Vector((.45, -.62, -.62)).to_track_quat('-Z', 'Y').to_euler()
-cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); sc.collection.objects.link(cam); sc.camera = cam; cam.data.type = 'ORTHO'; cam.data.ortho_scale = WID
-H = ROWS * RISE + 1.25; cam.matrix_world = Matrix.Translation((0, H / 2 - .02, 20)); cam.data.clip_end = 60
-sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = 40; sc.cycles.use_denoising = True; sc.cycles.max_bounces = 3
-sc.render.resolution_x = 2048; sc.render.resolution_y = round(2048 * H / WID); sc.view_settings.view_transform = 'Standard'; sc.view_settings.exposure = -.35
-sc.render.filepath = dst; bpy.ops.render.render(write_still=True); print('OK', H, sc.render.resolution_y)
+    for i in range(COLS):
+        mt, race = person_mat(); me = random.choice([m for m in meshes if race in m[1]])[0].copy(); me.materials.clear(); me.materials.append(mt)
+        k = random.uniform(.94, 1.05); rot, lean = random.uniform(-.25, .25), random.uniform(-.06, .1)
+        for side in (0, 1):
+            o = bpy.data.objects.new('q', me); sc.collection.objects.link(o)
+            o.matrix_world = Matrix.Translation(((i + .5) * CW, -(r_ + side * ROWS + 1) * CH + .50, 0)) @ Matrix.Rotation(rot + side * .95, 4, 'Y') @ Matrix.Rotation(lean, 4, 'X') @ Matrix.Scale(k, 4)
+w = sc.world or bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; bg = next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND'); bg.inputs[0].default_value = (.62, .70, .82, 1); bg.inputs[1].default_value = .8
+l = bpy.data.objects.new('s', bpy.data.lights.new('s', 'SUN')); l.data.energy = 2.6; l.data.angle = .03; l.data.color = (1, .9, .76); sc.collection.objects.link(l); l.rotation_euler = Vector((.45, -.62, -.62)).to_track_quat('-Z', 'Y').to_euler()
+cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); sc.collection.objects.link(cam); sc.camera = cam; cam.data.type = 'ORTHO'; cam.data.ortho_scale = COLS * CW
+cam.matrix_world = Matrix.Translation((COLS * CW / 2, -ROWS * CH, 20)); cam.data.clip_end = 60
+sc.render.film_transparent = True; sc.render.image_settings.color_mode = 'RGBA'
+sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = 32; sc.cycles.use_denoising = True; sc.cycles.max_bounces = 3
+sc.render.resolution_x = COLS * 64; sc.render.resolution_y = ROWS * 2 * 121; sc.view_settings.view_transform = 'Standard'; sc.view_settings.exposure = -.3
+sc.render.filepath = dst; bpy.ops.render.render(write_still=True); print('OK')
